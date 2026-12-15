@@ -93,13 +93,17 @@
                 <div class="row">
                     <div class="form-group">
                         <label for="id_custodio">ID / Cédula Custodio Actual *</label>
-                        <input type="text" id="id_custodio" required placeholder="Ej. 1712345678">
+                        <div class="input-with-btn">
+                            <input type="text" id="id_custodio" required placeholder="Ej. 1712345678" autocomplete="off">
+                            <button type="button" id="btn-buscar-custodio" class="btn secondary small" title="Buscar custodio por ID">🔍</button>
+                        </div>
                     </div>
                     <div class="form-group">
                         <label for="custodio">Nombre Custodio Actual *</label>
-                        <input type="text" id="custodio" required placeholder="Nombre completo">
+                        <input type="text" id="custodio" required placeholder="Se autocompleta si existe o digita nuevo">
                     </div>
                 </div>
+                <div id="custodio-feedback" class="custodio-hint hidden"></div>
 
                 <div class="form-group">
                     <label for="observacion">Observación / Novedad</label>

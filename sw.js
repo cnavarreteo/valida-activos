@@ -1,4 +1,4 @@
-const CACHE_NAME = 'activos-pwa-cache-v5';
+const CACHE_NAME = 'activos-pwa-cache-v6';
 const ASSETS = [
   './',
   './index.html',

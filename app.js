@@ -1,6 +1,7 @@
-const DB_NAME = 'ActivosOfflineDB_v5';
+const DB_NAME = 'ActivosOfflineDB_v6';
 const DB_VERSION = 1;
 const STORE_MAESTRA = 'base_maestra';
+const STORE_CUSTODIOS = 'catalogo_custodios';
 const STORE_CAPTURAS = 'capturas_sitio';
 
 let db = null;
@@ -19,6 +20,7 @@ const inputIdCustodio = document.getElementById('id_custodio');
 const inputCustodio = document.getElementById('custodio');
 const inputObservacion = document.getElementById('observacion');
 const chkFijarSitio = document.getElementById('fijar-sitio');
+const custodioFeedback = document.getElementById('custodio-feedback');
 
 const banner = document.getElementById('validation-banner');
 const sysBox = document.getElementById('system-data-box');
@@ -36,9 +38,9 @@ if ('serviceWorker' in navigator) {
     });
 }
 
-// Normalizar código quitando ceros a la izquierda (ej: "0000000002" -> "2", "ACT-0002" -> "ACT-0002")
-function normalizarSinCeros(cod) {
-    const clean = String(cod || '').trim().toUpperCase();
+// Normalizar código o cédula quitando ceros a la izquierda (ej: "0000000002" -> "2", "0912345678" -> "912345678")
+function normalizarSinCeros(val) {
+    const clean = String(val || '').trim().toUpperCase();
     if (!clean) return '';
     if (/^\d+$/.test(clean)) {
         return clean.replace(/^0+/, '') || '0';
@@ -46,7 +48,7 @@ function normalizarSinCeros(cod) {
     return clean;
 }
 
-// Inicializar IndexedDB con índice secundario para búsqueda con/sin ceros iniciales
+// Inicializar IndexedDB (Activos + Catálogo de Custodios + Capturas)
 function initDB() {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -56,6 +58,10 @@ function initDB() {
             if (!database.objectStoreNames.contains(STORE_MAESTRA)) {
                 const store = database.createObjectStore(STORE_MAESTRA, { keyPath: 'codKey' });
                 store.createIndex('idx_sin_ceros', 'codSinCeros', { unique: false });
+            }
+            if (!database.objectStoreNames.contains(STORE_CUSTODIOS)) {
+                const cStore = database.createObjectStore(STORE_CUSTODIOS, { keyPath: 'idKey' });
+                cStore.createIndex('idx_id_sin_ceros', 'idSinCeros', { unique: false });
             }
             if (!database.objectStoreNames.contains(STORE_CAPTURAS)) {
                 database.createObjectStore(STORE_CAPTURAS, { keyPath: 'id' });
@@ -83,14 +89,31 @@ function contarMaestraDB() {
     });
 }
 
-function guardarLoteMaestraDB(listaObjetos) {
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_MAESTRA, 'readwrite');
-        const store = tx.objectStore(STORE_MAESTRA);
-        store.clear();
+function contarCustodiosDB() {
+    return new Promise((resolve) => {
+        const tx = db.transaction(STORE_CUSTODIOS, 'readonly');
+        const store = tx.objectStore(STORE_CUSTODIOS);
+        const req = store.count();
+        req.onsuccess = () => resolve(req.result || 0);
+        req.onerror = () => resolve(0);
+    });
+}
 
-        for (let i = 0; i < listaObjetos.length; i++) {
-            store.put(listaObjetos[i]);
+// Guardar activos y catálogo único de custodios en IndexedDB
+function guardarLoteMaestraYCustodiosDB(listaActivos, listaCustodios) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_MAESTRA, STORE_CUSTODIOS], 'readwrite');
+        const storeActivos = tx.objectStore(STORE_MAESTRA);
+        const storeCustodios = tx.objectStore(STORE_CUSTODIOS);
+
+        storeActivos.clear();
+        storeCustodios.clear();
+
+        for (let i = 0; i < listaActivos.length; i++) {
+            storeActivos.put(listaActivos[i]);
+        }
+        for (let j = 0; j < listaCustodios.length; j++) {
+            storeCustodios.put(listaCustodios[j]);
         }
 
         tx.oncomplete = () => resolve();
@@ -98,7 +121,27 @@ function guardarLoteMaestraDB(listaObjetos) {
     });
 }
 
-// Búsqueda inteligente: 1) Coincidencia exacta, 2) Coincidencia ignorando ceros a la izquierda
+// Registrar o actualizar un custodio en el catálogo local (incluso si se digitó nuevo en campo)
+function guardarCustodioCatalogoDB(idRaw, nombreRaw) {
+    return new Promise((resolve) => {
+        const idClean = String(idRaw || '').trim();
+        const nombreClean = String(nombreRaw || '').trim();
+        if (!idClean || !nombreClean) { resolve(); return; }
+
+        const tx = db.transaction(STORE_CUSTODIOS, 'readwrite');
+        const store = tx.objectStore(STORE_CUSTODIOS);
+        store.put({
+            idKey: idClean.toUpperCase(),
+            idSinCeros: normalizarSinCeros(idClean),
+            id_custodio: idClean,
+            custodio: nombreClean
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+    });
+}
+
+// Buscar activo por código (exacto o sin ceros)
 function buscarActivoDB(codInput) {
     return new Promise((resolve) => {
         const codUpper = String(codInput || '').trim().toUpperCase();
@@ -107,18 +150,44 @@ function buscarActivoDB(codInput) {
         const tx = db.transaction(STORE_MAESTRA, 'readonly');
         const store = tx.objectStore(STORE_MAESTRA);
 
-        // 1. Buscar coincidencia exacta primero (ej: "0000000002" == "0000000002")
         const reqExacto = store.get(codUpper);
         reqExacto.onsuccess = () => {
             if (reqExacto.result) {
                 resolve(reqExacto.result);
                 return;
             }
-
-            // 2. Buscar por versión sin ceros iniciales (ej: "2" -> "0000000002" o viceversa)
             const sinCeros = normalizarSinCeros(codUpper);
             if (store.indexNames.contains('idx_sin_ceros')) {
                 const index = store.index('idx_sin_ceros');
+                const reqIndex = index.get(sinCeros);
+                reqIndex.onsuccess = () => resolve(reqIndex.result || null);
+                reqIndex.onerror = () => resolve(null);
+            } else {
+                resolve(null);
+            }
+        };
+        reqExacto.onerror = () => resolve(null);
+    });
+}
+
+// Buscar custodio por ID / Cédula (exacto o sin cero inicial)
+function buscarCustodioDB(idInput) {
+    return new Promise((resolve) => {
+        const idUpper = String(idInput || '').trim().toUpperCase();
+        if (!idUpper) { resolve(null); return; }
+
+        const tx = db.transaction(STORE_CUSTODIOS, 'readonly');
+        const store = tx.objectStore(STORE_CUSTODIOS);
+
+        const reqExacto = store.get(idUpper);
+        reqExacto.onsuccess = () => {
+            if (reqExacto.result) {
+                resolve(reqExacto.result);
+                return;
+            }
+            const sinCeros = normalizarSinCeros(idUpper);
+            if (store.indexNames.contains('idx_id_sin_ceros')) {
+                const index = store.index('idx_id_sin_ceros');
                 const reqIndex = index.get(sinCeros);
                 reqIndex.onsuccess = () => resolve(reqIndex.result || null);
                 reqIndex.onerror = () => resolve(null);
@@ -168,10 +237,11 @@ function limpiarStoreDB(storeName) {
 
 async function actualizarEstadoMaestra() {
     totalMaestraCount = await contarMaestraDB();
+    const totalCust = await contarCustodiosDB();
     if (totalMaestraCount > 0) {
         badgeMaestra.textContent = `Base: ${totalMaestraCount.toLocaleString()} activos`;
         badgeMaestra.className = 'badge ok';
-        maestraStats.textContent = `✅ Base maestra en IndexedDB (${totalMaestraCount.toLocaleString()} registros listos sin límite de espacio).`;
+        maestraStats.textContent = `✅ IndexedDB: ${totalMaestraCount.toLocaleString()} activos y ${totalCust.toLocaleString()} custodios indexados.`;
         maestraStats.classList.remove('hidden');
     } else {
         badgeMaestra.textContent = 'Sin Base Maestra';
@@ -190,13 +260,14 @@ document.getElementById('btn-clear-maestra').addEventListener('click', async () 
     if (totalMaestraCount === 0) return;
     if (confirm('¿Vaciar la Base Maestra cargada en el teléfono? (Tus capturas verificadas NO se borrarán)')) {
         await limpiarStoreDB(STORE_MAESTRA);
+        await limpiarStoreDB(STORE_CUSTODIOS);
         await actualizarEstadoMaestra();
         showToast('Base maestra eliminada');
     }
 });
 
 document.getElementById('btn-download-template').addEventListener('click', () => {
-    const csv = '\uFEFFCodigo;Descripcion;Ubicacion;ID_Custodio;Custodio\n0000000002;Monitor Dell 24 pulgadas;Bloque D - Lab 2;1712345678;Juan Perez\n0000000015;CPU HP ProDesk 600;Bloque D - Lab 2;1712345678;Juan Perez';
+    const csv = '\uFEFFCodigo;Descripcion;Ubicacion;ID_Custodio;Custodio\n0000000002;Monitor Dell 24 pulgadas;Bloque D - Lab 2;1712345678;Juan Perez\n0000000015;CPU HP ProDesk 600;Bloque D - Lab 2;0923456789;Maria Lopez';
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -269,32 +340,52 @@ async function indexarFilasMaestra(rows) {
     const colIdCust = keyMap['id_custodio'] || keyMap['cedula'] || keyMap['cedula_custodio'] || keyMap['id'];
     const colCust = keyMap['custodio'] || keyMap['nombre_custodio'] || keyMap['responsable'];
 
-    const mapaUnico = new Map();
+    const mapaActivos = new Map();
+    const mapaCustodios = new Map();
+
     for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
         const codRaw = String(r[colCod] ?? '').trim();
         if (!codRaw) continue;
 
+        const idCustRaw = colIdCust ? String(r[colIdCust] ?? '').trim() : '';
+        const custRaw = colCust ? String(r[colCust] ?? '').trim() : '';
+
         const codUpper = codRaw.toUpperCase();
-        mapaUnico.set(codUpper, {
+        mapaActivos.set(codUpper, {
             codKey: codUpper,
             codSinCeros: normalizarSinCeros(codUpper),
             codigo: codRaw,
             descripcion: colDesc ? String(r[colDesc] ?? '').trim() : '',
             ubicacion: colUbic ? String(r[colUbic] ?? '').trim() : '',
-            id_custodio: colIdCust ? String(r[colIdCust] ?? '').trim() : '',
-            custodio: colCust ? String(r[colCust] ?? '').trim() : ''
+            id_custodio: idCustRaw,
+            custodio: custRaw
         });
+
+        // Indexar custodio único en paralelo
+        if (idCustRaw && custRaw) {
+            const idUpper = idCustRaw.toUpperCase();
+            if (!mapaCustodios.has(idUpper)) {
+                mapaCustodios.set(idUpper, {
+                    idKey: idUpper,
+                    idSinCeros: normalizarSinCeros(idUpper),
+                    id_custodio: idCustRaw,
+                    custodio: custRaw
+                });
+            }
+        }
     }
 
-    const listaFinal = Array.from(mapaUnico.values());
-    if (listaFinal.length === 0) {
+    const listaActivos = Array.from(mapaActivos.values());
+    const listaCustodios = Array.from(mapaCustodios.values());
+
+    if (listaActivos.length === 0) {
         throw new Error('No se encontraron códigos válidos en la columna de código.');
     }
 
-    await guardarLoteMaestraDB(listaFinal);
+    await guardarLoteMaestraYCustodiosDB(listaActivos, listaCustodios);
     await actualizarEstadoMaestra();
-    showToast(`✅ ${listaFinal.length.toLocaleString()} activos guardados en IndexedDB`);
+    showToast(`✅ ${listaActivos.length.toLocaleString()} activos y ${listaCustodios.length.toLocaleString()} custodios indexados`);
 }
 
 document.getElementById('file-maestra').addEventListener('change', (e) => {
@@ -334,7 +425,6 @@ document.getElementById('file-maestra').addEventListener('change', (e) => {
                 const data = new Uint8Array(evt.target.result);
                 const workbook = XLSX.read(data, { type: 'array' });
                 const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                // raw: false preserva los ceros a la izquierda formateados como texto en Excel
                 const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '', raw: false });
                 await indexarFilasMaestra(rows);
             } catch (err) {
@@ -347,17 +437,50 @@ document.getElementById('file-maestra').addEventListener('change', (e) => {
     }, 50);
 });
 
-// Validar código contra IndexedDB (con o sin ceros a la izquierda)
+// Validar ID de Custodio cuando se modifica o se busca
+async function validarIdCustodio(idRaw) {
+    const cleanId = String(idRaw || '').trim();
+    custodioFeedback.classList.remove('hidden', 'found', 'new');
+
+    if (!cleanId) {
+        custodioFeedback.classList.add('hidden');
+        return;
+    }
+
+    const custEncontrado = await buscarCustodioDB(cleanId);
+    if (custEncontrado) {
+        inputIdCustodio.value = custEncontrado.id_custodio;
+        inputCustodio.value = custEncontrado.custodio;
+        custodioFeedback.classList.add('found');
+        custodioFeedback.textContent = `👤 Custodio encontrado en base: ${custEncontrado.custodio}`;
+    } else {
+        // No existe en base: limpiar para que digite el nuevo nombre (o mantener si ya estaba escribiendo uno nuevo)
+        inputCustodio.value = '';
+        inputCustodio.focus();
+        custodioFeedback.classList.add('new');
+        custodioFeedback.textContent = 'ℹ️ ID no registrado en base. Digita el nombre completo del nuevo custodio.';
+    }
+}
+
+inputIdCustodio.addEventListener('change', () => {
+    validarIdCustodio(inputIdCustodio.value);
+});
+
+document.getElementById('btn-buscar-custodio').addEventListener('click', () => {
+    validarIdCustodio(inputIdCustodio.value);
+});
+
+// Validar código de activo contra IndexedDB (con o sin ceros a la izquierda)
 async function validarCodigoEnSistema(codigoRaw) {
     const codClean = codigoRaw.trim();
     if (!codClean) return;
 
+    custodioFeedback.classList.add('hidden');
     const encontrado = await buscarActivoDB(codClean);
     banner.classList.remove('hidden', 'found', 'not-found');
 
     if (encontrado) {
         activoActualSistema = encontrado;
-        // Normalizar el campo código al formato oficial del sistema (ej: "2" -> "0000000002")
         inputCodigo.value = encontrado.codigo;
 
         banner.classList.add('found');
@@ -401,7 +524,7 @@ function calcularNovedad(sys, sitio) {
     if (!sys) return 'No en base';
     const cambios = [];
     if ((sys.ubicacion || '').toLowerCase() !== sitio.ubicacion.toLowerCase()) cambios.push('Ubicación');
-    if ((sys.id_custodio || '').toLowerCase() !== sitio.id_custodio.toLowerCase() ||
+    if (normalizarSinCeros(sys.id_custodio || '') !== normalizarSinCeros(sitio.id_custodio || '') ||
         (sys.custodio || '').toLowerCase() !== sitio.custodio.toLowerCase()) cambios.push('Custodio');
     if ((sys.descripcion || '').toLowerCase() !== sitio.descripcion.toLowerCase()) cambios.push('Descripción');
 
@@ -452,6 +575,9 @@ form.addEventListener('submit', async (e) => {
     };
 
     await guardarCapturaDB(nuevo);
+    // Guardar también el custodio en el catálogo local para futuros escaneos en la misma jornada
+    await guardarCustodioCatalogoDB(datosSitio.id_custodio, datosSitio.custodio);
+
     registros.push(nuevo);
     renderTable(searchInput.value);
     showToast(`💾 Guardado (${novedad})`);
@@ -462,6 +588,7 @@ form.addEventListener('submit', async (e) => {
     activoActualSistema = null;
     banner.classList.add('hidden');
     sysBox.classList.add('hidden');
+    custodioFeedback.classList.add('hidden');
 
     if (!chkFijarSitio.checked) {
         inputUbicacion.value = '';

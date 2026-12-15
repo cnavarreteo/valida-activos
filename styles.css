@@ -55,6 +55,10 @@ input:focus, select:focus { outline: 2px solid var(--accent); border-color: tran
 .input-with-btn { display: flex; gap: 8px; }
 .input-with-btn input { flex: 1; }
 
+.custodio-hint { font-size: 0.8rem; font-weight: 600; padding: 6px 10px; border-radius: 6px; margin-top: -6px; margin-bottom: 10px; }
+.custodio-hint.found { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.custodio-hint.new { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
+
 .banner { padding: 10px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: 600; margin-bottom: 12px; }
 .banner.found { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 .banner.not-found { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
