@@ -1,5 +1,5 @@
 {
-  "name": "Validación de Activos Offline (IndexedDB)",
+  "name": "Validación de Activos Offline v7",
   "short_name": "ValidaActivos",
   "start_url": "./index.html",
   "display": "standalone",

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#0f172a">
-    <title>Toma y Validación de Activos Offline (IndexedDB)</title>
+    <title>Toma y Validación de Activos Offline v7</title>
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="styles.css">
     <script src="html5-qrcode.min.js"></script>
@@ -24,7 +24,7 @@
                 <button type="button" id="btn-toggle-base" class="btn-link">Ocultar</button>
             </div>
             <div id="base-panel">
-                <p class="help-text">Carga tu archivo <code>.xlsx</code> o <code>.csv</code> completo (soporta más de 100,000 registros sin límite de 5 MB).</p>
+                <p class="help-text">Soporta <code>.xlsx</code> o <code>.csv</code> completo. Indexa automáticamente <strong>Código Actual</strong>, <strong>Cod. Anterior</strong> (C / BQT) y <strong>Custodios</strong>.</p>
                 <div class="file-row">
                     <input type="file" id="file-maestra" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
                     <button type="button" id="btn-download-template" class="btn secondary small">⬇ Plantilla CSV</button>
@@ -35,22 +35,45 @@
             </div>
         </section>
 
-        <!-- Paso 2: Escáner -->
+        <!-- Paso 2: Escáner (Manual o Modo Ráfaga) -->
         <section class="card">
+            <div class="scanner-mode-bar">
+                <label class="mode-switch">
+                    <input type="checkbox" id="modo-rafaga">
+                    <span class="mode-label">⚡ Modo Ráfaga (Escaneo continuo con autoguardado y pitido)</span>
+                </label>
+                <span class="mode-subtext" id="modo-desc">Modo actual: <strong>Manual</strong> (escanea un código, detiene cámara y valida cada dato antes de guardar).</span>
+            </div>
+
             <div class="scanner-controls">
                 <button type="button" id="btn-scan" class="btn primary">📷 Escanear Código de Barras</button>
                 <button type="button" id="btn-stop-scan" class="btn danger hidden">⏹ Detener Cámara</button>
             </div>
+
+            <!-- Controles en vivo de Zoom y Linterna -->
+            <div id="camera-tools" class="camera-tools hidden">
+                <div class="zoom-control">
+                    <span>🔍 Zoom: <strong id="zoom-val">1.0x</strong></span>
+                    <input type="range" id="camera-zoom" min="1" max="4" step="0.1" value="1">
+                </div>
+                <button type="button" id="btn-torch" class="btn secondary small hidden">🔦 Linterna</button>
+            </div>
+
+            <!-- Tarjeta flotante de última lectura en Modo Ráfaga -->
+            <div id="burst-overlay" class="burst-banner hidden"></div>
+
             <div id="reader" class="hidden"></div>
         </section>
 
         <!-- Paso 3: Validación y Actualización en Sitio -->
         <section class="card">
+            <div id="ubicacion-progress" class="ubic-progress hidden"></div>
+
             <form id="asset-form">
                 <div class="form-group">
-                    <label for="codigo">Código de Barras / Activo *</label>
+                    <label for="codigo">Código Actual o Código Anterior (C / BQT) *</label>
                     <div class="input-with-btn">
-                        <input type="text" id="codigo" required placeholder="Escanea o escribe el código (ej. 2 o 0000000002)" autocomplete="off">
+                        <input type="text" id="codigo" required placeholder="Escanea o escribe (ej. 52375, 0000052375 o BQT00051402)" autocomplete="off">
                         <button type="button" id="btn-buscar-codigo" class="btn secondary">🔍 Validar</button>
                     </div>
                 </div>
@@ -60,10 +83,12 @@
                 <div id="system-data-box" class="system-box hidden">
                     <div class="system-box-header">📋 Datos Registrados en el Sistema:</div>
                     <div class="system-grid">
-                        <div><span>Descripción:</span> <strong id="sys-desc">-</strong></div>
+                        <div><span>Código Actual:</span> <strong id="sys-cod-actual">-</strong></div>
+                        <div><span>Cód. Anterior:</span> <strong id="sys-cod-ant">-</strong></div>
+                        <div class="full-col"><span>Descripción:</span> <strong id="sys-desc">-</strong></div>
                         <div><span>Ubicación Sistema:</span> <strong id="sys-ubic">-</strong></div>
                         <div><span>ID Custodio Sistema:</span> <strong id="sys-id-cust">-</strong></div>
-                        <div><span>Custodio Sistema:</span> <strong id="sys-cust">-</strong></div>
+                        <div class="full-col"><span>Custodio Sistema:</span> <strong id="sys-cust">-</strong></div>
                     </div>
                 </div>
 
@@ -107,12 +132,12 @@
 
                 <div class="form-group">
                     <label for="observacion">Observación / Novedad</label>
-                    <input type="text" id="observacion" placeholder="Ej. Cambio de oficina, etiqueta deteriorada...">
+                    <input type="text" id="observacion" placeholder="Ej. Etiquetado con código anterior BQT...">
                 </div>
 
                 <div class="form-group checkbox-group">
                     <input type="checkbox" id="fijar-sitio">
-                    <label for="fijar-sitio">Fijar Ubicación y Custodio de este sitio (sobrescribe datos del sistema al escanear)</label>
+                    <label for="fijar-sitio">Fijar Ubicación y Custodio de este sitio (recomendado para Modo Ráfaga)</label>
                 </div>
 
                 <button type="submit" class="btn success full-width">💾 Guardar Verificación / Cambio</button>
@@ -130,7 +155,7 @@
             </div>
 
             <div class="search-box">
-                <input type="text" id="search" placeholder="🔍 Filtrar por código, novedad, custodio o ubicación...">
+                <input type="text" id="search" placeholder="🔍 Filtrar por código actual, anterior, novedad, custodio o ubicación...">
             </div>
 
             <div class="table-container">
@@ -138,7 +163,9 @@
                     <thead>
                         <tr>
                             <th>Novedad</th>
-                            <th>Código</th>
+                            <th>Código Actual</th>
+                            <th>Cód. Anterior</th>
+                            <th>Código Leído</th>
                             <th>Descripción</th>
                             <th>Ubicación Sitio</th>
                             <th>Ubicación Sistema</th>
