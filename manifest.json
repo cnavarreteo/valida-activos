@@ -1,0 +1,15 @@
+{
+  "name": "Validación de Activos Offline (IndexedDB)",
+  "short_name": "ValidaActivos",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}

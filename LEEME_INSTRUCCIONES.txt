@@ -1,0 +1,17 @@
+INSTRUCCIONES DE USO - VALIDACIÓN Y CAMBIO DE ACTIVOS EN SITIO
+==============================================================
+
+1. LIBRERÍAS NECESARIAS PARA USO 100% OFFLINE:
+   Descarga estos dos archivos en tu PC y colócalos en esta misma carpeta junto a index.html:
+   - html5-qrcode.min.js: https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js
+   - xlsx.full.min.js: https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js
+
+2. CÓMO FUNCIONA LA VALIDACIÓN EN SITIO:
+   - Exporta desde SAP/Xpertus tu matriz de activos a Excel (.xlsx) o CSV con las columnas:
+     Codigo | Descripcion | Ubicacion | ID_Custodio | Custodio
+   - En la app móvil, pulsa "Seleccionar archivo" en el paso 1 para cargar esa base maestra.
+     Quedará guardada localmente en el navegador del celular (soporta decenas de miles de filas sin internet).
+   - Al escanear un código de barras:
+     * Si existe en la base, muestra un recuadro con los datos actuales del sistema y rellena el formulario.
+     * Si el custodio o la ubicación cambiaron en sitio, edítalos (o marca "Fijar Ubicación y Custodio" para aplicarlos en lote).
+     * Al guardar, la app etiqueta automáticamente si hubo "Cambio: Ubicación + Custodio", "Sin cambios" o "No en base", y exporta ambas columnas (Sitio vs Sistema) en el Excel final.
