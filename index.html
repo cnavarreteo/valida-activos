@@ -4,12 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1e3a8a" />
-  <title>Activos UTE · Levantamiento Campo</title>
+  <title>Activos UTE · Campo + Base 61K</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <script src="catalogos.js"></script>
+  <script src="base_maestra.js"></script>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -36,7 +37,6 @@
       color: var(--text);
       padding-bottom: 92px;
     }
-    /* Header */
     header {
       background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
       color: #fff;
@@ -53,23 +53,23 @@
       gap: 8px;
     }
     .app-title {
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       font-weight: 700;
       letter-spacing: -0.01em;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
     .badge-offline {
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       background: rgba(16, 185, 129, 0.22);
       border: 1px solid rgba(16, 185, 129, 0.5);
       color: #a7f3d0;
       padding: 2px 8px;
       border-radius: 999px;
       font-weight: 600;
+      white-space: nowrap;
     }
-    /* Barra Contadores en Tiempo Real */
     .counters-bar {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -123,9 +123,11 @@
       align-items: center;
       justify-content: space-between;
       margin-bottom: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
     }
     .card-title {
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
@@ -175,10 +177,74 @@
       border-color: var(--accent);
       box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
     }
-    input[readonly] {
+
+    /* Ficha de Consulta en Vivo de Base Maestra */
+    .ficha-maestra {
+      margin-top: 10px;
+      border-radius: 12px;
+      padding: 12px;
+      border: 1.5px solid #cbd5e1;
       background: #f8fafc;
+      transition: all 0.2s ease;
+    }
+    .ficha-maestra.found-activo {
+      background: #eff6ff;
+      border-color: #3b82f6;
+    }
+    .ficha-maestra.found-baja {
+      background: #fef2f2;
+      border-color: #ef4444;
+    }
+    .ficha-maestra.not-found {
+      background: #fffbeb;
+      border-color: #f59e0b;
+    }
+    .ficha-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 6px;
+    }
+    .fb-activo { background: #1d4ed8; color: #fff; }
+    .fb-baja { background: #dc2626; color: #fff; }
+    .fb-nuevo { background: #d97706; color: #fff; }
+    .ficha-desc {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 4px;
+      line-height: 1.25;
+    }
+    .ficha-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 10px;
+      font-size: 0.78rem;
       color: #334155;
-      font-weight: 600;
+      margin-top: 6px;
+    }
+    .ficha-grid div span { font-weight: 700; color: #0f172a; }
+    .ficha-full {
+      grid-column: 1 / -1;
+      border-top: 1px dashed rgba(100, 116, 139, 0.3);
+      padding-top: 4px;
+      margin-top: 2px;
+    }
+    .btn-copiar-xpertus {
+      margin-top: 8px;
+      background: #1e3a8a;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
     }
 
     /* Buscador inteligente de Custodios */
@@ -311,10 +377,9 @@
       background: #1e3a8a;
       color: #fff;
     }
-    .btn-danger {
-      background: var(--danger-bg);
-      color: var(--danger);
-      border: 1px solid #fecaca;
+    .btn-danger-solid {
+      background: #dc2626;
+      color: #fff;
     }
 
     #reader-container {
@@ -378,6 +443,12 @@
       font-size: 0.95rem;
       color: var(--primary);
     }
+    .rec-desc-tag {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 2px;
+    }
     .rec-meta {
       font-size: 0.76rem;
       color: #475569;
@@ -429,7 +500,7 @@
     }
     .nav-btn span.ico { font-size: 1.2rem; }
 
-    /* Modal Nuevo Custodio */
+    /* Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -450,7 +521,7 @@
       box-shadow: 0 20px 35px rgba(0,0,0,0.25);
     }
     .modal h3 { margin: 0 0 6px; font-size: 1.05rem; color: var(--primary); }
-    .modal p { margin: 0 0 12px; font-size: 0.8rem; color: var(--muted); }
+    .modal p { margin: 0 0 12px; font-size: 0.82rem; color: #334155; line-height: 1.4; }
 
     .view-section { display: none; }
     .view-section.active { display: block; }
@@ -460,8 +531,8 @@
 
 <header>
   <div class="header-top">
-    <div class="app-title">📦 Inventario Campo UTE</div>
-    <span class="badge-offline" id="netStatus">● Offline Listo</span>
+    <div class="app-title">📦 Inventario UTE · Base 61K</div>
+    <span class="badge-offline" id="netStatus">● 61,459 Bienes Offline</span>
   </div>
   <div class="counters-bar">
     <div class="counter-pill" id="pillSession">
@@ -482,13 +553,54 @@
 <div id="toast"></div>
 
 <main>
-  <!-- VISTA 1: CAPTURA -->
+  <!-- VISTA 1: CAPTURA Y CONSULTA -->
   <section id="viewCapture" class="view-section active">
 
-    <!-- BLOQUE 1: DATOS DEL LOTE (Ubicación, Centro Costo, Custodio) -->
+    <!-- BLOQUE 1: ESCANEO Y CONSULTA INMEDIATA BASE MAESTRA -->
     <div class="card">
       <div class="card-header">
-        <div class="card-title">1. Lote Actual (Fijo por Oficina)</div>
+        <div class="card-title">1. Escaneo y Consulta Base Maestra</div>
+        <label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:0.75rem; cursor:pointer;">
+          <input type="checkbox" id="chkAutoSave" /> Auto-guardar al escanear
+        </label>
+      </div>
+
+      <div class="field">
+        <label for="inpCodigo">Código de Barras / N° Sin Ceros / Serie / Código Anterior *</label>
+        <div class="scan-row">
+          <input type="text" id="inpCodigo" placeholder="Escanea o digita (ej: 119 o 0000000119)..." autocomplete="off" autofocus />
+          <button type="button" class="btn btn-cam" id="btnToggleCam" onclick="toggleCamera()">📷 Cámara</button>
+        </div>
+        <div id="reader-container">
+          <div id="reader" style="width:100%;"></div>
+        </div>
+      </div>
+
+      <!-- TARJETA DE RESULTADO EN VIVO DE BASE MAESTRA (61,459 ACTIVOS + 6,876 BAJAS) -->
+      <div class="ficha-maestra" id="fichaMaestra">
+        <span class="ficha-badge fb-activo" id="fmBadge">🔍 Esperando lectura...</span>
+        <div class="ficha-desc" id="fmDesc">Escanea o escribe un código para ver sus datos de Xpertus al instante</div>
+        <div class="ficha-grid" id="fmGrid" style="display:none;">
+          <div>Código Oficial: <span id="fmCodOficial">-</span></div>
+          <div>Estado Xpertus: <span id="fmEstado">-</span></div>
+          <div>Marca: <span id="fmMarca">-</span></div>
+          <div>Modelo: <span id="fmModelo">-</span></div>
+          <div>Serie: <span id="fmSerie">-</span></div>
+          <div>Cód. Anterior: <span id="fmCodAnt">-</span></div>
+          <div class="ficha-full">Custodio Xpertus: <span id="fmCustodio">-</span></div>
+          <div class="ficha-full">Ubicación Xpertus: <span id="fmUbicacion">-</span></div>
+          <div class="ficha-full">Centro Costos: <span id="fmCC">-</span></div>
+        </div>
+        <button type="button" class="btn-copiar-xpertus" id="btnUsarDatosXpertus" style="display:none;" onclick="aplicarDatosXpertusAlLote()">
+          ⬇️ Copiar Custodio y Ubicación de Xpertus al Lote
+        </button>
+      </div>
+    </div>
+
+    <!-- BLOQUE 2: DATOS DEL LOTE (Ubicación, Centro Costo, Custodio) -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">2. Lote Actual (Fijo por Oficina)</div>
         <button type="button" class="lock-toggle locked" id="btnLockBatch" onclick="toggleLockBatch()">🔒 Fijo entre escaneos</button>
       </div>
 
@@ -504,7 +616,6 @@
         <datalist id="dlCentros"></datalist>
       </div>
 
-      <!-- BUSCADOR DE CUSTODIO POR APELLIDO O CÉDULA + ALTA NUEVA -->
       <div class="field">
         <label>Custodio Responsable (Buscar por Apellido, Nombre o Cédula)</label>
         <div class="custodio-box">
@@ -535,29 +646,15 @@
       </div>
     </div>
 
-    <!-- BLOQUE 2: ESCANEO DEL BIEN -->
+    <!-- BLOQUE 3: ESTADO Y GUARDADO -->
     <div class="card">
       <div class="card-header">
-        <div class="card-title">2. Lectura del Bien</div>
-        <label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:0.75rem; cursor:pointer;">
-          <input type="checkbox" id="chkAutoSave" /> Auto-guardar tras escaneo
-        </label>
-      </div>
-
-      <div class="field">
-        <label for="inpCodigo">Código de Barras / Activo / Serie *</label>
-        <div class="scan-row">
-          <input type="text" id="inpCodigo" placeholder="Escanea o digita código..." autocomplete="off" autofocus />
-          <button type="button" class="btn btn-cam" id="btnToggleCam" onclick="toggleCamera()">📷 Cámara</button>
-        </div>
-        <div id="reader-container">
-          <div id="reader" style="width:100%;"></div>
-        </div>
+        <div class="card-title">3. Condición Física y Guardado</div>
       </div>
 
       <div class="grid-2">
         <div class="field">
-          <label for="selEstado">Estado Físico</label>
+          <label for="selEstado">Estado Físico Real</label>
           <select id="selEstado"></select>
         </div>
         <div class="field">
@@ -589,17 +686,22 @@
     </div>
   </section>
 
-  <!-- VISTA 2: HISTORIAL -->
+  <!-- VISTA 2: HISTORIAL CON BOTÓN VACIAR TODO VISIBLE -->
   <section id="viewHistory" class="view-section">
     <div class="card">
       <div class="card-header">
         <div class="card-title">📋 Registros Tomados (<span id="histCount">0</span>)</div>
-        <button type="button" class="btn btn-secondary" style="padding:5px 10px; font-size:0.75rem;" onclick="resetSessionCounter()">
-          Reiniciar Contador Sesión
-        </button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" style="padding:6px 10px; font-size:0.75rem;" onclick="resetSessionCounter()">
+            🔄 Reiniciar Sesión
+          </button>
+          <button type="button" class="btn btn-danger-solid" style="padding:6px 10px; font-size:0.75rem;" onclick="abrirModalVaciar()">
+            🗑️ Vaciar Todo
+          </button>
+        </div>
       </div>
       <div class="field">
-        <input type="text" id="inpFiltroHist" placeholder="Filtrar por código, custodio o ubicación..." oninput="renderHistorial()" />
+        <input type="text" id="inpFiltroHist" placeholder="Filtrar por código, descripción, custodio o ubicación..." oninput="renderHistorial()" />
       </div>
       <div id="listaRegistros"></div>
     </div>
@@ -609,10 +711,10 @@
   <section id="viewExport" class="view-section">
     <div class="card">
       <div class="card-header">
-        <div class="card-title">📤 Exportar para Excel UTE (v12)</div>
+        <div class="card-title">📤 Exportar para Excel UTE (v15)</div>
       </div>
       <p style="font-size:0.82rem; color:#475569; margin-top:0; line-height:1.45;">
-        El archivo Excel generado tiene las columnas en el orden exacto de la hoja <b>4_LEVANTAMIENTO_CAMPO</b> (Columna A hasta O), listo para copiar y pegar desde la primera fila vacía sin desconfigurar tus fórmulas.
+        El archivo Excel generado mantiene el orden exacto de la hoja <b>4_LEVANTAMIENTO_CAMPO</b> (Columnas A hasta O), listo para pegar en tu libro maestro sin alterar fórmulas.
       </p>
       <div style="display:flex; flex-direction:column; gap:10px;">
         <button type="button" class="btn btn-export" onclick="exportarExcel()">
@@ -629,13 +731,13 @@
 
     <div class="card">
       <div class="card-header">
-        <div class="card-title" style="color:var(--danger);">⚠️ Mantenimiento de Datos</div>
+        <div class="card-title" style="color:var(--danger);">⚠️ Vaciar Base Local</div>
       </div>
       <p style="font-size:0.8rem; color:#475569; margin-top:0;">
-        Usa esta opción solo después de haber pegado y guardado tus datos en el libro maestro de Excel.
+        Borra de un solo toque todos los bienes escaneados almacenados en este navegador (no borra la Base Maestra de 61,459 activos).
       </p>
-      <button type="button" class="btn btn-danger" style="width:100%;" onclick="borrarTodosRegistros()">
-        🗑️ Vaciar Todos los Registros Locales
+      <button type="button" class="btn btn-danger-solid" style="width:100%;" onclick="abrirModalVaciar()">
+        🗑️ Vaciar Todos los Registros Escaneados (<span id="btnVaciarCount">0</span>)
       </button>
     </div>
   </section>
@@ -661,7 +763,7 @@
 <div class="modal-backdrop" id="modalNuevoCustodio">
   <div class="modal">
     <h3>➕ Registrar Custodio Nuevo</h3>
-    <p>Si la persona no consta en el catálogo de 1,147 custodios de Xpertus, regístrala aquí. Quedará guardada en tu teléfono para futuros escaneos.</p>
+    <p>Si la persona no consta en el catálogo de Xpertus, regístrala aquí para futuros escaneos.</p>
     <div class="field">
       <label for="newCustId">Cédula / RUC / Pasaporte *</label>
       <input type="text" id="newCustId" placeholder="Ej: 1712345678" maxlength="20" />
@@ -677,11 +779,205 @@
   </div>
 </div>
 
+<!-- MODAL CONFIRMACIÓN VACIAR TODO -->
+<div class="modal-backdrop" id="modalVaciarTodo">
+  <div class="modal">
+    <h3 style="color:var(--danger);">🗑️ Vaciar Registros Escaneados</h3>
+    <p id="txtModalVaciar">¿Deseas eliminar todos los registros escaneados de este dispositivo?</p>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+      <button type="button" class="btn btn-secondary" onclick="cerrarModalVaciar()">Cancelar</button>
+      <button type="button" class="btn btn-danger-solid" onclick="ejecutarVaciarTodo()">Sí, Vaciar Todo</button>
+    </div>
+  </div>
+</div>
+
 <script>
   // ==========================================
-  // 1. BASE DE DATOS INDEXEDDB + ESTADO
+  // 1. ÍNDICE RÁPIDO EN MEMORIA DE BASE MAESTRA (61,459 ACTIVOS + 6,876 BAJAS)
   // ==========================================
-  const DB_NAME = 'UTE_Activos_Campo_DB_v15';
+  const MAP_ACTIVOS_EXACTO = new Map();
+  const MAP_ACTIVOS_SIN_CEROS = new Map();
+  const MAP_SERIES = new Map();
+  const MAP_COD_ANTERIOR = new Map();
+  const MAP_BAJAS_EXACTO = new Map();
+  const MAP_BAJAS_SIN_CEROS = new Map();
+
+  let ultimoHallazgoMaestra = null;
+
+  function stripLeadingZeros(str) {
+    const s = (str || '').toString().trim().toUpperCase();
+    if (/^\d+$/.test(s)) {
+      return s.replace(/^0+/, '') || '0';
+    }
+    return s;
+  }
+
+  function construirIndicesMaestra() {
+    if (typeof BASE_ACTIVOS_61K !== 'undefined') {
+      for (let i = 0; i < BASE_ACTIVOS_61K.length; i++) {
+        const a = BASE_ACTIVOS_61K[i];
+        const cod = (a[0] || '').toUpperCase();
+        if (cod) {
+          MAP_ACTIVOS_EXACTO.set(cod, a);
+          const sinCeros = stripLeadingZeros(cod);
+          if (!MAP_ACTIVOS_SIN_CEROS.has(sinCeros)) {
+            MAP_ACTIVOS_SIN_CEROS.set(sinCeros, a);
+          }
+        }
+        const serie = (a[4] || '').toUpperCase();
+        if (serie && serie !== 'ND' && serie !== '(ND)' && serie !== 'S/N' && serie !== 'SN' && serie.length >= 3) {
+          if (!MAP_SERIES.has(serie)) MAP_SERIES.set(serie, a);
+        }
+        const codAnt = (a[10] || '').toUpperCase();
+        if (codAnt && codAnt !== 'ND' && codAnt.length >= 3) {
+          if (!MAP_COD_ANTERIOR.has(codAnt)) MAP_COD_ANTERIOR.set(codAnt, a);
+        }
+      }
+    }
+
+    if (typeof BASE_BAJAS_XPERTUS !== 'undefined') {
+      for (let i = 0; i < BASE_BAJAS_XPERTUS.length; i++) {
+        const b = BASE_BAJAS_XPERTUS[i];
+        const cod = (b[0] || '').toUpperCase();
+        if (cod) {
+          MAP_BAJAS_EXACTO.set(cod, b);
+          const sinCeros = stripLeadingZeros(cod);
+          if (!MAP_BAJAS_SIN_CEROS.has(sinCeros)) {
+            MAP_BAJAS_SIN_CEROS.set(sinCeros, b);
+          }
+        }
+      }
+    }
+  }
+
+  function buscarEnBaseMaestra(rawInput) {
+    const q = (rawInput || '').toString().trim().toUpperCase();
+    if (!q) return null;
+    const qSinCeros = stripLeadingZeros(q);
+
+    let act = MAP_ACTIVOS_EXACTO.get(q)
+           || MAP_ACTIVOS_SIN_CEROS.get(qSinCeros)
+           || MAP_SERIES.get(q)
+           || MAP_COD_ANTERIOR.get(q);
+
+    if (act) {
+      return {
+        tipo: 'ACTIVO',
+        codigoOficial: act[0],
+        descripcion: act[1],
+        marca: act[2],
+        modelo: act[3],
+        serie: act[4],
+        idCustodio: act[5],
+        custodio: act[6],
+        centroCosto: act[7],
+        ubicacion: act[8],
+        estado: act[9],
+        codAnterior: act[10]
+      };
+    }
+
+    let baja = MAP_BAJAS_EXACTO.get(q) || MAP_BAJAS_SIN_CEROS.get(qSinCeros);
+    if (baja) {
+      return {
+        tipo: 'BAJA',
+        codigoOficial: baja[0],
+        descripcion: baja[1],
+        marca: baja[2],
+        modelo: baja[3],
+        serie: baja[7] || 'ND',
+        idCustodio: '',
+        custodio: `DADO DE BAJA (${baja[5] || baja[4]})`,
+        centroCosto: baja[6],
+        ubicacion: 'BODEGA / BAJAS XPERTUS',
+        estado: baja[4],
+        codAnterior: ''
+      };
+    }
+
+    return null;
+  }
+
+  function renderFichaMaestra(codigoIngresado) {
+    const box = document.getElementById('fichaMaestra');
+    const badge = document.getElementById('fmBadge');
+    const desc = document.getElementById('fmDesc');
+    const grid = document.getElementById('fmGrid');
+    const btnCopiar = document.getElementById('btnUsarDatosXpertus');
+
+    const q = (codigoIngresado || '').trim();
+    if (!q) {
+      ultimoHallazgoMaestra = null;
+      box.className = 'ficha-maestra';
+      badge.className = 'ficha-badge fb-activo';
+      badge.textContent = '🔍 Esperando lectura...';
+      desc.textContent = 'Escanea o escribe un código para ver sus datos de Xpertus al instante';
+      grid.style.display = 'none';
+      btnCopiar.style.display = 'none';
+      return null;
+    }
+
+    const res = buscarEnBaseMaestra(q);
+    ultimoHallazgoMaestra = res;
+
+    if (!res) {
+      box.className = 'ficha-maestra not-found';
+      badge.className = 'ficha-badge fb-nuevo';
+      badge.textContent = '⚠️ NO CONSTA EN BASE 61K NI BAJAS';
+      desc.textContent = `Código leído: ${q} (Sobrante / Etiqueta nueva / No registrado)`;
+      grid.style.display = 'none';
+      btnCopiar.style.display = 'none';
+      return null;
+    }
+
+    grid.style.display = 'grid';
+    document.getElementById('fmCodOficial').textContent = res.codigoOficial;
+    document.getElementById('fmEstado').textContent = res.estado || '-';
+    document.getElementById('fmMarca').textContent = res.marca || '-';
+    document.getElementById('fmModelo').textContent = res.modelo || '-';
+    document.getElementById('fmSerie').textContent = res.serie || '-';
+    document.getElementById('fmCodAnt').textContent = res.codAnterior || 'N/A';
+    document.getElementById('fmCustodio').textContent = res.idCustodio ? `${res.idCustodio} - ${res.custodio}` : res.custodio;
+    document.getElementById('fmUbicacion').textContent = res.ubicacion || '-';
+    document.getElementById('fmCC').textContent = res.centroCosto || '-';
+
+    if (res.tipo === 'BAJA') {
+      box.className = 'ficha-maestra found-baja';
+      badge.className = 'ficha-badge fb-baja';
+      badge.textContent = `🚫 ENCONTRADO EN BAJAS (${res.estado})`;
+      desc.textContent = res.descripcion;
+      btnCopiar.style.display = 'none';
+    } else {
+      box.className = 'ficha-maestra found-activo';
+      badge.className = 'ficha-badge fb-activo';
+      badge.textContent = '✅ ACTIVO ENCONTRADO EN BASE XPERTUS';
+      desc.textContent = res.descripcion;
+      btnCopiar.style.display = 'block';
+    }
+    return res;
+  }
+
+  function aplicarDatosXpertusAlLote() {
+    if (!ultimoHallazgoMaestra || ultimoHallazgoMaestra.tipo !== 'ACTIVO') return;
+    const r = ultimoHallazgoMaestra;
+    if (r.ubicacion) document.getElementById('inpUbicacion').value = r.ubicacion;
+    if (r.centroCosto) {
+      const ccMatch = CATALOGO_CENTROS_COSTO.find(c => c.startsWith(r.centroCosto));
+      document.getElementById('inpCentroCosto').value = ccMatch || r.centroCosto;
+    }
+    if (r.idCustodio && r.custodio) {
+      const esNuevo = customCustodios.some(c => c.id === r.idCustodio);
+      seleccionarCustodio(r.idCustodio, r.custodio, esNuevo);
+    }
+    actualizarContadores(false);
+    guardarLotePreferencias();
+    showToast('Custodio y ubicación de Xpertus aplicados al lote', 'ok');
+  }
+
+  // ==========================================
+  // 2. BASE DE DATOS INDEXEDDB + ESTADO
+  // ==========================================
+  const DB_NAME = 'UTE_Activos_Campo_DB_v16';
   const DB_VERSION = 1;
   let db = null;
   let registros = [];
@@ -756,13 +1052,13 @@
   }
 
   // ==========================================
-  // 2. INICIALIZACIÓN DE CATÁLOGOS Y UI
+  // 3. INICIALIZACIÓN DE CATÁLOGOS Y CUSTODIOS
   // ==========================================
   function normalizarTexto(txt) {
     return (txt || '')
       .toString()
       .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
+      .replace(/[\u0300-\u036f]/g, '')
       .toUpperCase()
       .trim();
   }
@@ -780,7 +1076,6 @@
   }
 
   function getTodosCustodios() {
-    // Combina los 1147 oficiales + los nuevos creados en el teléfono
     const map = new Map();
     for (const c of CATALOGO_CUSTODIOS) {
       map.set(c.id, { id: c.id, n: c.n, nuevo: false });
@@ -791,9 +1086,6 @@
     return Array.from(map.values());
   }
 
-  // ==========================================
-  // 3. BUSCADOR DE CUSTODIO POR APELLIDO / CÉDULA
-  // ==========================================
   const inpBuscar = document.getElementById('inpBuscarCustodio');
   const acList = document.getElementById('acCustodios');
   const btnClear = document.getElementById('btnClearCustodio');
@@ -825,14 +1117,14 @@
     }
 
     let html = matches.map(m => `
-      <div class="ac-item" onclick="seleccionarCustodio('${m.id.replace(/'/g, "\'")}', '${m.n.replace(/'/g, "\'")}', ${m.nuevo})">
+      <div class="ac-item" onclick="seleccionarCustodio('${m.id.replace(/'/g, "\\'")}', '${m.n.replace(/'/g, "\\'")}', ${m.nuevo})">
         <span class="ac-name">${m.n} ${m.nuevo ? '<small style="color:#059669;">(Nuevo)</small>' : ''}</span>
         <span class="ac-id">Cédula / ID: ${m.id}</span>
       </div>
     `).join('');
 
     html += `
-      <div class="ac-new" onclick="abrirModalNuevoCustodio('${qRaw.replace(/'/g, "\'")}')">
+      <div class="ac-new" onclick="abrirModalNuevoCustodio('${qRaw.replace(/'/g, "\\'")}')">
         <span>➕</span>
         <span>¿No está en la lista? Registrar a "${qRaw.toUpperCase()}" como nuevo</span>
       </div>
@@ -878,7 +1170,6 @@
     inpBuscar.focus();
   }
 
-  // Detectar si escriben cédula manualmente y autocompletar nombre si existe
   document.getElementById('inpIdCustodio').addEventListener('blur', function() {
     const val = this.value.trim();
     if (!val) return;
@@ -892,7 +1183,6 @@
     }
   });
 
-  // Modal Custodio Nuevo
   function abrirModalNuevoCustodio(prefill = '') {
     acList.style.display = 'none';
     const limpio = prefill.trim();
@@ -941,7 +1231,7 @@
   }
 
   // ==========================================
-  // 4. CONTADORES EN TIEMPO REAL
+  // 4. CONTADORES Y LOTE
   // ==========================================
   function actualizarContadores(animar = false) {
     const total = registros.length;
@@ -956,6 +1246,7 @@
     document.getElementById('btnSaveCounter').textContent = total;
     document.getElementById('navBadgeCount').textContent = total;
     document.getElementById('histCount').textContent = total;
+    document.getElementById('btnVaciarCount').textContent = total;
     document.getElementById('cntNuevosCust').textContent = customCustodios.length;
 
     if (animar) {
@@ -1021,8 +1312,31 @@
   }
 
   // ==========================================
-  // 5. GUARDADO DE REGISTROS + SONIDO + VIBRACIÓN
+  // 5. CONSULTA EN VIVO + GUARDADO DE REGISTROS
   // ==========================================
+  const inpCodigoEl = document.getElementById('inpCodigo');
+
+  inpCodigoEl.addEventListener('input', () => {
+    renderFichaMaestra(inpCodigoEl.value);
+  });
+
+  inpCodigoEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const hallazgo = renderFichaMaestra(inpCodigoEl.value);
+      if (document.getElementById('chkAutoSave').checked) {
+        guardarRegistro();
+      } else {
+        beepFeedback(hallazgo ? (hallazgo.tipo === 'BAJA' ? 'warn' : 'ok') : 'warn');
+        if (hallazgo) {
+          showToast(`${hallazgo.tipo}: ${hallazgo.descripcion}`, hallazgo.tipo === 'BAJA' ? 'warn' : 'ok');
+        } else {
+          showToast('Código no consta en Base 61K ni Bajas', 'warn');
+        }
+      }
+    }
+  });
+
   function beepFeedback(tipo = 'ok') {
     try {
       if (navigator.vibrate) {
@@ -1032,7 +1346,7 @@
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.value = tipo === 'ok' ? 880 : 260;
+      osc.frequency.value = tipo === 'ok' ? 880 : (tipo === 'warn' ? 520 : 260);
       gain.gain.value = 0.12;
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -1046,11 +1360,11 @@
     t.textContent = msg;
     t.className = 'show ' + tipo;
     clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => { t.className = ''; }, 2600);
+    window._toastTimer = setTimeout(() => { t.className = ''; }, 2800);
   }
 
   async function guardarRegistro() {
-    const codigo = document.getElementById('inpCodigo').value.trim();
+    const codigo = inpCodigoEl.value.trim();
     const ubicacion = document.getElementById('inpUbicacion').value.trim();
     const centroCosto = document.getElementById('inpCentroCosto').value.trim();
     const idCustodio = document.getElementById('inpIdCustodio').value.trim();
@@ -1063,15 +1377,13 @@
     if (!codigo) {
       beepFeedback('err');
       showToast('Escanea o digita el código del bien', 'err');
-      document.getElementById('inpCodigo').focus();
+      inpCodigoEl.focus();
       return;
     }
 
-    // Verificar si el código ya fue escaneado previamente en esta lista
+    const hallazgo = buscarEnBaseMaestra(codigo);
     const yaExiste = registros.some(r => normalizarTexto(r.codigo) === normalizarTexto(codigo));
 
-    // Formato compatible con hoja 4_LEVANTAMIENTO_CAMPO:
-    // Col H (CUSTODIO_SELECCION) usa "CEDULA - APELLIDOS NOMBRES" para que Col I y J extraigan automático
     const custodioSeleccion = (idCustodio && nombreCustodio)
       ? `${idCustodio} - ${nombreCustodio}`
       : (nombreCustodio || idCustodio);
@@ -1081,6 +1393,10 @@
 
     const item = {
       codigo,
+      codigoOficial: hallazgo ? hallazgo.codigoOficial : '',
+      descripcionMaestra: hallazgo ? hallazgo.descripcion : 'NO CONSTA EN BASE 61K',
+      estadoMaestra: hallazgo ? hallazgo.estado : 'NO ENCONTRADO',
+      tipoMaestra: hallazgo ? hallazgo.tipo : 'NUEVO',
       fecha: fechaISO,
       hora: hoy.toTimeString().slice(0, 8),
       centroCosto,
@@ -1101,8 +1417,7 @@
     localStorage.setItem('ute_session_count', String(sessionCount));
     guardarLotePreferencias();
 
-    // Limpiar campos del bien para siguiente lectura rápida
-    document.getElementById('inpCodigo').value = '';
+    inpCodigoEl.value = '';
     document.getElementById('inpObs').value = '';
     if (!batchLocked) {
       document.getElementById('inpUbicacion').value = '';
@@ -1114,23 +1429,19 @@
     beepFeedback('ok');
 
     if (yaExiste) {
-      showToast(`⚠️ Guardado (#${registros.length}) - Código repetido: ${codigo}`, 'warn');
+      showToast(`⚠️ Guardado (#${registros.length}) - Repetido: ${codigo}`, 'warn');
+    } else if (hallazgo && hallazgo.tipo === 'BAJA') {
+      showToast(`🚫 Guardado (#${registros.length}) - BIEN DADO DE BAJA: ${hallazgo.descripcion}`, 'warn');
+    } else if (hallazgo) {
+      showToast(`✅ Guardado (#${registros.length}): ${hallazgo.descripcion}`, 'ok');
     } else {
-      showToast(`✅ Guardado (#${registros.length} total | ${sessionCount} sesión): ${codigo}`, 'ok');
+      showToast(`✅ Guardado (#${registros.length} - No en Base 61K): ${codigo}`, 'ok');
     }
 
     if (!camActive) {
-      document.getElementById('inpCodigo').focus();
+      inpCodigoEl.focus();
     }
   }
-
-  // Enter en campo código guarda directo (ideal para pistola Bluetooth/USB en celular)
-  document.getElementById('inpCodigo').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      guardarRegistro();
-    }
-  });
 
   // ==========================================
   // 6. ESCÁNER CÁMARA HTML5-QRCODE
@@ -1164,12 +1475,15 @@
           lastScannedCode = decodedText;
           lastScanTime = now;
 
-          document.getElementById('inpCodigo').value = decodedText.trim();
+          const codeClean = decodedText.trim();
+          inpCodigoEl.value = codeClean;
+          const hallazgo = renderFichaMaestra(codeClean);
+
           if (document.getElementById('chkAutoSave').checked) {
             guardarRegistro();
           } else {
-            beepFeedback('ok');
-            showToast(`Leído: ${decodedText.trim()}`, 'ok');
+            beepFeedback(hallazgo ? (hallazgo.tipo === 'BAJA' ? 'warn' : 'ok') : 'warn');
+            showToast(hallazgo ? `${hallazgo.descripcion}` : `Leído (No en Base): ${codeClean}`, hallazgo ? 'ok' : 'warn');
           }
         },
         () => {}
@@ -1183,14 +1497,14 @@
   }
 
   // ==========================================
-  // 7. HISTORIAL Y EXPORTACIÓN EXCEL UTE v15
+  // 7. HISTORIAL, VACIADO MASIVO Y EXPORTACIÓN
   // ==========================================
   function renderHistorial() {
     const q = normalizarTexto(document.getElementById('inpFiltroHist').value);
     const cont = document.getElementById('listaRegistros');
     const filtrados = registros.slice().reverse().filter(r => {
       if (!q) return true;
-      return normalizarTexto(`${r.codigo} ${r.custodioSeleccion} ${r.ubicacion} ${r.obs}`).includes(q);
+      return normalizarTexto(`${r.codigo} ${r.descripcionMaestra} ${r.custodioSeleccion} ${r.ubicacion} ${r.obs}`).includes(q);
     });
 
     if (filtrados.length === 0) {
@@ -1200,10 +1514,12 @@
 
     cont.innerHTML = filtrados.map((r, idx) => {
       const numOrden = registros.length - idx;
+      const colorBadge = r.tipoMaestra === 'BAJA' ? '#dc2626' : (r.tipoMaestra === 'ACTIVO' ? '#1d4ed8' : '#d97706');
       return `
         <div class="rec-item">
           <div>
-            <div class="rec-code">#${numOrden} · ${r.codigo}</div>
+            <div class="rec-code">#${numOrden} · ${r.codigo} <span style="font-size:0.68rem; color:${colorBadge};">[${r.tipoMaestra || 'LEIDO'}]</span></div>
+            <div class="rec-desc-tag">${r.descripcionMaestra || ''}</div>
             <div class="rec-meta">
               <b>Custodio:</b> ${r.custodioSeleccion || '(Sin custodio)'}<br/>
               <b>Ubicación:</b> ${r.ubicacion || '(Sin ubicación)'}<br/>
@@ -1218,7 +1534,6 @@
   }
 
   async function eliminarRegistro(uid) {
-    if (!confirm('¿Eliminar este registro escaneado?')) return;
     await dbDelete('registros', uid);
     registros = await dbGetAll('registros');
     actualizarContadores();
@@ -1226,16 +1541,30 @@
     showToast('Registro eliminado', 'warn');
   }
 
-  async function borrarTodosRegistros() {
-    if (registros.length === 0) return;
-    if (!confirm(`¿Seguro que deseas borrar los ${registros.length} registros almacenados en este teléfono?`)) return;
+  function abrirModalVaciar() {
+    if (registros.length === 0) {
+      showToast('La lista ya está vacía (0 registros)', 'warn');
+      return;
+    }
+    document.getElementById('txtModalVaciar').textContent =
+      `Se eliminarán permanentemente los ${registros.length} registros escaneados en este teléfono. ¿Confirmas que ya los exportaste o deseas vaciar la lista?`;
+    document.getElementById('modalVaciarTodo').classList.add('open');
+  }
+
+  function cerrarModalVaciar() {
+    document.getElementById('modalVaciarTodo').classList.remove('open');
+  }
+
+  async function ejecutarVaciarTodo() {
     await dbClear('registros');
     registros = [];
     sessionCount = 0;
     localStorage.setItem('ute_session_count', '0');
+    cerrarModalVaciar();
     actualizarContadores();
     renderHistorial();
-    showToast('Base local vaciada', 'warn');
+    renderFichaMaestra('');
+    showToast('🗑️ Todos los registros escaneados fueron vaciados', 'ok');
   }
 
   function exportarExcel() {
@@ -1244,19 +1573,18 @@
       return;
     }
 
-    // Estructura exacta compatible con 4_LEVANTAMIENTO_CAMPO (Columnas A a O)
     const rows = registros.map(r => ({
       'DATO_LEIDO_CAMPO': r.codigo,
       'FECHA_VALIDACION': r.fecha,
-      'ESTADO_VALIDACION': '', // Se calcula con tu fórmula en Excel
-      'CODIGO_OFICIAL_RESUELTO': '', // Fórmula en Excel
-      'TIPO_COINCIDENCIA': '', // Fórmula en Excel
+      'ESTADO_VALIDACION': '',
+      'CODIGO_OFICIAL_RESUELTO': '',
+      'TIPO_COINCIDENCIA': '',
       'CENTRO_COSTOS_1_REAL': r.centroCosto,
       'UBICACION_FISICA_REAL': r.ubicacion,
       'CUSTODIO_SELECCION': r.custodioSeleccion,
       'ID_CUSTODIO_FINAL': r.idCustodio,
       'CUSTODIO_FINAL': r.nombreCustodio,
-      'ESTADO_EN_XPERTUS': '', // Fórmula en Excel
+      'ESTADO_EN_XPERTUS': '',
       'ESTADO_FISICO_REAL': r.estadoFisico,
       'ETIQUETADO_REAL': r.etiquetado,
       'NO_TRAMITE_ACTA': r.acta,
@@ -1294,7 +1622,7 @@
         .map(v => `"${(v || '').toString().replace(/"/g, '""')}"`);
       lines.push(vals.join(';'));
     }
-    const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1331,13 +1659,14 @@
   }
 
   window.addEventListener('online', () => {
-    document.getElementById('netStatus').textContent = '● En línea (Cache OK)';
+    document.getElementById('netStatus').textContent = '● 61,459 Bienes (Online)';
   });
   window.addEventListener('offline', () => {
-    document.getElementById('netStatus').textContent = '● Modo Offline';
+    document.getElementById('netStatus').textContent = '● 61,459 Bienes (Offline)';
   });
 
   (async function init() {
+    construirIndicesMaestra();
     await openDB();
     registros = await dbGetAll('registros');
     customCustodios = await dbGetAll('custom_custodios');

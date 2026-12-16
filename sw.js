@@ -1,8 +1,9 @@
-const CACHE_NAME = 'ute-activos-pwa-v15';
+const CACHE_NAME = 'ute-activos-pwa-v16-61k';
 const ASSETS = [
   './',
   './index.html',
   './catalogos.js',
+  './base_maestra.js',
   './manifest.json',
   './icon.svg'
 ];
