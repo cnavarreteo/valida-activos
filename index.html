@@ -1,191 +1,1354 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#0f172a">
-    <title>Toma y Validación de Activos Offline v7</title>
-    <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="styles.css">
-    <script src="html5-qrcode.min.js"></script>
-    <script src="xlsx.full.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <title>Activos UTE · Levantamiento Campo</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <script src="catalogos.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --primary: #1e3a8a;
+      --primary-light: #eff6ff;
+      --accent: #0284c7;
+      --success: #059669;
+      --success-bg: #ecfdf5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 92px;
+    }
+    /* Header */
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #fff;
+      padding: 14px 16px 12px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.2);
+    }
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .app-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge-offline {
+      font-size: 0.7rem;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: #a7f3d0;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    /* Barra Contadores en Tiempo Real */
+    .counters-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .counter-pill {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 10px;
+      padding: 6px 8px;
+      text-align: center;
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+    .counter-pill.pulse {
+      transform: scale(1.06);
+      background: rgba(16, 185, 129, 0.35);
+      border-color: #6ee7b7;
+    }
+    .counter-num {
+      font-size: 1.25rem;
+      font-weight: 800;
+      line-height: 1.1;
+      display: block;
+      font-variant-numeric: tabular-nums;
+    }
+    .counter-lbl {
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      opacity: 0.85;
+      display: block;
+      margin-top: 2px;
+    }
+
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+      border: 1px solid #e2e8f0;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .lock-toggle {
+      font-size: 0.75rem;
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lock-toggle.locked {
+      background: var(--success-bg);
+      color: var(--success);
+      border-color: #a7f3d0;
+    }
+
+    label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+    .field { margin-bottom: 10px; position: relative; }
+    .field:last-child { margin-bottom: 0; }
+
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      color: var(--text);
+      background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+    }
+    input[readonly] {
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    /* Buscador inteligente de Custodios */
+    .custodio-box {
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .search-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-wrapper input {
+      padding-right: 36px;
+      font-weight: 600;
+    }
+    .btn-clear-input {
+      position: absolute;
+      right: 8px;
+      background: #e2e8f0;
+      border: none;
+      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      font-size: 13px;
+      color: #475569;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .autocomplete-list {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      background: #fff;
+      border: 1.5px solid #94a3b8;
+      border-radius: 12px;
+      max-height: 240px;
+      overflow-y: auto;
+      z-index: 60;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
+      display: none;
+    }
+    .ac-item {
+      padding: 10px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ac-item:last-child { border-bottom: none; }
+    .ac-item:active, .ac-item:hover { background: #eff6ff; }
+    .ac-name { font-size: 0.88rem; font-weight: 700; color: #0f172a; }
+    .ac-id { font-size: 0.76rem; color: var(--accent); font-weight: 600; }
+    .ac-new {
+      background: #ecfdf5;
+      color: #065f46;
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 11px 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .custodio-selected-chip {
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: 125px 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+    .chip-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-top: 6px;
+    }
+    .chip-oficial { background: #dbeafe; color: #1e40af; }
+    .chip-nuevo { background: #d1fae5; color: #065f46; }
+
+    /* Escáner */
+    .scan-row {
+      display: flex;
+      gap: 8px;
+    }
+    .scan-row input {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-cam { background: #0f172a; color: #fff; white-space: nowrap; }
+    .btn-save {
+      width: 100%;
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+      color: #fff;
+      padding: 14px;
+      font-size: 1.02rem;
+      box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28);
+    }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .btn-export {
+      background: #1e3a8a;
+      color: #fff;
+    }
+    .btn-danger {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid #fecaca;
+    }
+
+    #reader-container {
+      display: none;
+      margin-top: 10px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #0f172a;
+      background: #000;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      top: 78px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      max-width: 92vw;
+      text-align: center;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    #toast.ok { background: #065f46; }
+    #toast.warn { background: #b45309; }
+    #toast.err { background: #b91c1c; }
+
+    /* Lista de registros recientes */
+    .rec-item {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .rec-code {
+      font-family: ui-monospace, monospace;
+      font-weight: 800;
+      font-size: 0.95rem;
+      color: var(--primary);
+    }
+    .rec-meta {
+      font-size: 0.76rem;
+      color: #475569;
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+    .rec-del {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Bottom Nav */
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid #cbd5e1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 6px 8px;
+      z-index: 45;
+      box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      padding: 6px 4px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      border-radius: 10px;
+    }
+    .nav-btn.active {
+      color: var(--primary);
+      background: var(--primary-light);
+    }
+    .nav-btn span.ico { font-size: 1.2rem; }
+
+    /* Modal Nuevo Custodio */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 90;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 440px;
+      padding: 18px;
+      box-shadow: 0 20px 35px rgba(0,0,0,0.25);
+    }
+    .modal h3 { margin: 0 0 6px; font-size: 1.05rem; color: var(--primary); }
+    .modal p { margin: 0 0 12px; font-size: 0.8rem; color: var(--muted); }
+
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+  </style>
 </head>
 <body>
-    <header>
-        <h1>📦 Validación de Activos</h1>
-        <span id="badge-maestra" class="badge warning">Cargando DB...</span>
-    </header>
 
-    <main>
-        <!-- Paso 1: Cargar Base Maestra del Sistema -->
-        <section class="card">
-            <div class="section-title">
-                <h2>1. Base Maestra del Sistema (IndexedDB - Alta Capacidad)</h2>
-                <button type="button" id="btn-toggle-base" class="btn-link">Ocultar</button>
+<header>
+  <div class="header-top">
+    <div class="app-title">📦 Inventario Campo UTE</div>
+    <span class="badge-offline" id="netStatus">● Offline Listo</span>
+  </div>
+  <div class="counters-bar">
+    <div class="counter-pill" id="pillSession">
+      <span class="counter-num" id="cntSession">0</span>
+      <span class="counter-lbl">Esta Sesión</span>
+    </div>
+    <div class="counter-pill" id="pillLocation">
+      <span class="counter-num" id="cntLocation">0</span>
+      <span class="counter-lbl">En Ubicación</span>
+    </div>
+    <div class="counter-pill" id="pillTotal">
+      <span class="counter-num" id="cntTotal">0</span>
+      <span class="counter-lbl">Total Guardados</span>
+    </div>
+  </div>
+</header>
+
+<div id="toast"></div>
+
+<main>
+  <!-- VISTA 1: CAPTURA -->
+  <section id="viewCapture" class="view-section active">
+
+    <!-- BLOQUE 1: DATOS DEL LOTE (Ubicación, Centro Costo, Custodio) -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">1. Lote Actual (Fijo por Oficina)</div>
+        <button type="button" class="lock-toggle locked" id="btnLockBatch" onclick="toggleLockBatch()">🔒 Fijo entre escaneos</button>
+      </div>
+
+      <div class="field">
+        <label for="inpUbicacion">Ubicación Física Real (Buscar aula/oficina)</label>
+        <input type="text" id="inpUbicacion" list="dlUbicaciones" placeholder="Ej: QUITO/MATRIZ/BLOQUE C..." autocomplete="off" />
+        <datalist id="dlUbicaciones"></datalist>
+      </div>
+
+      <div class="field">
+        <label for="inpCentroCosto">Centro de Costos Real</label>
+        <input type="text" id="inpCentroCosto" list="dlCentros" placeholder="Ej: 4109101 - ADM..." autocomplete="off" />
+        <datalist id="dlCentros"></datalist>
+      </div>
+
+      <!-- BUSCADOR DE CUSTODIO POR APELLIDO O CÉDULA + ALTA NUEVA -->
+      <div class="field">
+        <label>Custodio Responsable (Buscar por Apellido, Nombre o Cédula)</label>
+        <div class="custodio-box">
+          <div class="search-wrapper">
+            <input type="text" id="inpBuscarCustodio" placeholder="Escribe apellido (ej: NAVARRETE) o cédula..." autocomplete="off" />
+            <button type="button" class="btn-clear-input" id="btnClearCustodio" onclick="limpiarCustodio()">✕</button>
+            <div class="autocomplete-list" id="acCustodios"></div>
+          </div>
+
+          <div class="custodio-selected-chip">
+            <div>
+              <label style="font-size:0.68rem; margin-bottom:2px;">ID / Cédula</label>
+              <input type="text" id="inpIdCustodio" placeholder="Cédula / ID" />
             </div>
-            <div id="base-panel">
-                <p class="help-text">Soporta <code>.xlsx</code> o <code>.csv</code> completo. Indexa automáticamente <strong>Código Actual</strong>, <strong>Cod. Anterior</strong> (C / BQT) y <strong>Custodios</strong>.</p>
-                <div class="file-row">
-                    <input type="file" id="file-maestra" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
-                    <button type="button" id="btn-download-template" class="btn secondary small">⬇ Plantilla CSV</button>
-                    <button type="button" id="btn-clear-maestra" class="btn outline-danger small">🗑️ Vaciar Base</button>
-                </div>
-                <div id="loading-progress" class="progress-bar hidden">⏳ Procesando e indexando archivo, espera un momento...</div>
-                <div id="maestra-stats" class="stats-bar hidden"></div>
+            <div>
+              <label style="font-size:0.68rem; margin-bottom:2px;">Apellidos y Nombres</label>
+              <input type="text" id="inpNombreCustodio" placeholder="APELLIDOS NOMBRES" style="text-transform:uppercase;" />
             </div>
-        </section>
+          </div>
 
-        <!-- Paso 2: Escáner (Manual o Modo Ráfaga) -->
-        <section class="card">
-            <div class="scanner-mode-bar">
-                <label class="mode-switch">
-                    <input type="checkbox" id="modo-rafaga">
-                    <span class="mode-label">⚡ Modo Ráfaga (Escaneo continuo con autoguardado y pitido)</span>
-                </label>
-                <span class="mode-subtext" id="modo-desc">Modo actual: <strong>Manual</strong> (escanea un código, detiene cámara y valida cada dato antes de guardar).</span>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; gap:6px; flex-wrap:wrap;">
+            <span class="chip-tag chip-oficial" id="chipEstadoCustodio">Sin seleccionar</span>
+            <button type="button" class="btn btn-secondary" style="padding:5px 10px; font-size:0.75rem;" onclick="abrirModalNuevoCustodio()">
+              ➕ Registrar Custodio Nuevo
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BLOQUE 2: ESCANEO DEL BIEN -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">2. Lectura del Bien</div>
+        <label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:0.75rem; cursor:pointer;">
+          <input type="checkbox" id="chkAutoSave" /> Auto-guardar tras escaneo
+        </label>
+      </div>
+
+      <div class="field">
+        <label for="inpCodigo">Código de Barras / Activo / Serie *</label>
+        <div class="scan-row">
+          <input type="text" id="inpCodigo" placeholder="Escanea o digita código..." autocomplete="off" autofocus />
+          <button type="button" class="btn btn-cam" id="btnToggleCam" onclick="toggleCamera()">📷 Cámara</button>
+        </div>
+        <div id="reader-container">
+          <div id="reader" style="width:100%;"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="selEstado">Estado Físico</label>
+          <select id="selEstado"></select>
+        </div>
+        <div class="field">
+          <label for="selEtiquetado">Etiquetado Físico</label>
+          <select id="selEtiquetado">
+            <option value="SI">SI (Tiene etiqueta)</option>
+            <option value="NO">NO (Sin etiqueta)</option>
+            <option value="REETIQUETAR">REETIQUETAR (Dañada)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="inpActa">N° Trámite / Acta (Opcional)</label>
+          <input type="text" id="inpActa" placeholder="Ej: ACTA-015" />
+        </div>
+        <div class="field">
+          <label for="inpObs">Observación (Opcional)</label>
+          <input type="text" id="inpObs" placeholder="Ej: Sin cable poder" />
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <button type="button" class="btn btn-save" onclick="guardarRegistro()">
+          ✅ GUARDAR BIEN (<span id="btnSaveCounter">0</span>)
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VISTA 2: HISTORIAL -->
+  <section id="viewHistory" class="view-section">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📋 Registros Tomados (<span id="histCount">0</span>)</div>
+        <button type="button" class="btn btn-secondary" style="padding:5px 10px; font-size:0.75rem;" onclick="resetSessionCounter()">
+          Reiniciar Contador Sesión
+        </button>
+      </div>
+      <div class="field">
+        <input type="text" id="inpFiltroHist" placeholder="Filtrar por código, custodio o ubicación..." oninput="renderHistorial()" />
+      </div>
+      <div id="listaRegistros"></div>
+    </div>
+  </section>
+
+  <!-- VISTA 3: EXPORTAR Y RESPALDO -->
+  <section id="viewExport" class="view-section">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📤 Exportar para Excel UTE (v12)</div>
+      </div>
+      <p style="font-size:0.82rem; color:#475569; margin-top:0; line-height:1.45;">
+        El archivo Excel generado tiene las columnas en el orden exacto de la hoja <b>4_LEVANTAMIENTO_CAMPO</b> (Columna A hasta O), listo para copiar y pegar desde la primera fila vacía sin desconfigurar tus fórmulas.
+      </p>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <button type="button" class="btn btn-export" onclick="exportarExcel()">
+          📊 Descargar Excel (.xlsx) para 4_LEVANTAMIENTO_CAMPO
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="exportarCSV()">
+          📄 Descargar Respaldo CSV
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="exportarCustodiosNuevos()">
+          👤 Descargar Custodios Nuevos Registrados (<span id="cntNuevosCust">0</span>)
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title" style="color:var(--danger);">⚠️ Mantenimiento de Datos</div>
+      </div>
+      <p style="font-size:0.8rem; color:#475569; margin-top:0;">
+        Usa esta opción solo después de haber pegado y guardado tus datos en el libro maestro de Excel.
+      </p>
+      <button type="button" class="btn btn-danger" style="width:100%;" onclick="borrarTodosRegistros()">
+        🗑️ Vaciar Todos los Registros Locales
+      </button>
+    </div>
+  </section>
+</main>
+
+<!-- NAVEGACIÓN INFERIOR -->
+<nav class="bottom-nav">
+  <button type="button" class="nav-btn active" id="navCapture" onclick="switchView('Capture')">
+    <span class="ico">📷</span>
+    <span>Capturar</span>
+  </button>
+  <button type="button" class="nav-btn" id="navHistory" onclick="switchView('History')">
+    <span class="ico">📋</span>
+    <span>Tomados (<span id="navBadgeCount">0</span>)</span>
+  </button>
+  <button type="button" class="nav-btn" id="navExport" onclick="switchView('Export')">
+    <span class="ico">📤</span>
+    <span>Exportar</span>
+  </button>
+</nav>
+
+<!-- MODAL REGISTRAR CUSTODIO NUEVO -->
+<div class="modal-backdrop" id="modalNuevoCustodio">
+  <div class="modal">
+    <h3>➕ Registrar Custodio Nuevo</h3>
+    <p>Si la persona no consta en el catálogo de 1,147 custodios de Xpertus, regístrala aquí. Quedará guardada en tu teléfono para futuros escaneos.</p>
+    <div class="field">
+      <label for="newCustId">Cédula / RUC / Pasaporte *</label>
+      <input type="text" id="newCustId" placeholder="Ej: 1712345678" maxlength="20" />
+    </div>
+    <div class="field">
+      <label for="newCustName">Apellidos y Nombres Completos *</label>
+      <input type="text" id="newCustName" placeholder="Ej: PEREZ GOMEZ JUAN CARLOS" style="text-transform:uppercase;" />
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+      <button type="button" class="btn btn-secondary" onclick="cerrarModalNuevoCustodio()">Cancelar</button>
+      <button type="button" class="btn btn-save" style="width:auto; padding:10px 16px;" onclick="confirmarNuevoCustodio()">Guardar y Usar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ==========================================
+  // 1. BASE DE DATOS INDEXEDDB + ESTADO
+  // ==========================================
+  const DB_NAME = 'UTE_Activos_Campo_DB_v15';
+  const DB_VERSION = 1;
+  let db = null;
+  let registros = [];
+  let customCustodios = [];
+  let sessionCount = parseInt(localStorage.getItem('ute_session_count') || '0', 10);
+  let batchLocked = true;
+  let html5QrCode = null;
+  let camActive = false;
+  let lastScannedCode = '';
+  let lastScanTime = 0;
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (e) => {
+        const d = e.target.result;
+        if (!d.objectStoreNames.contains('registros')) {
+          d.createObjectStore('registros', { keyPath: 'uid', autoIncrement: true });
+        }
+        if (!d.objectStoreNames.contains('custom_custodios')) {
+          d.createObjectStore('custom_custodios', { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = (e) => { db = e.target.result; resolve(db); };
+      req.onerror = (e) => reject(e.target.error);
+    });
+  }
+
+  function dbGetAll(storeName) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readonly');
+      const req = tx.objectStore(storeName).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbAdd(storeName, item) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      const req = tx.objectStore(storeName).add(item);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbPut(storeName, item) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      const req = tx.objectStore(storeName).put(item);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbDelete(storeName, key) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      const req = tx.objectStore(storeName).delete(key);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbClear(storeName) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      const req = tx.objectStore(storeName).clear();
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  // ==========================================
+  // 2. INICIALIZACIÓN DE CATÁLOGOS Y UI
+  // ==========================================
+  function normalizarTexto(txt) {
+    return (txt || '')
+      .toString()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toUpperCase()
+      .trim();
+  }
+
+  function poblarDatalists() {
+    const dlUbi = document.getElementById('dlUbicaciones');
+    dlUbi.innerHTML = CATALOGO_UBICACIONES.map(u => `<option value="${u.replace(/"/g, '&quot;')}">`).join('');
+
+    const dlCC = document.getElementById('dlCentros');
+    dlCC.innerHTML = CATALOGO_CENTROS_COSTO.map(c => `<option value="${c.replace(/"/g, '&quot;')}">`).join('');
+
+    const selEst = document.getElementById('selEstado');
+    selEst.innerHTML = CATALOGO_ESTADOS_FISICOS.map(e => `<option value="${e}">${e}</option>`).join('');
+    selEst.value = 'BUENO';
+  }
+
+  function getTodosCustodios() {
+    // Combina los 1147 oficiales + los nuevos creados en el teléfono
+    const map = new Map();
+    for (const c of CATALOGO_CUSTODIOS) {
+      map.set(c.id, { id: c.id, n: c.n, nuevo: false });
+    }
+    for (const c of customCustodios) {
+      map.set(c.id, { id: c.id, n: c.n, nuevo: true });
+    }
+    return Array.from(map.values());
+  }
+
+  // ==========================================
+  // 3. BUSCADOR DE CUSTODIO POR APELLIDO / CÉDULA
+  // ==========================================
+  const inpBuscar = document.getElementById('inpBuscarCustodio');
+  const acList = document.getElementById('acCustodios');
+  const btnClear = document.getElementById('btnClearCustodio');
+
+  inpBuscar.addEventListener('input', () => {
+    const qRaw = inpBuscar.value;
+    btnClear.style.display = qRaw.length > 0 ? 'flex' : 'none';
+    const q = normalizarTexto(qRaw);
+    if (q.length < 2) {
+      acList.style.display = 'none';
+      return;
+    }
+
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const todos = getTodosCustodios();
+    const matches = [];
+
+    for (let i = 0; i < todos.length; i++) {
+      const item = todos[i];
+      const hay = normalizarTexto(item.n + ' ' + item.id);
+      let ok = true;
+      for (let t = 0; t < tokens.length; t++) {
+        if (!hay.includes(tokens[t])) { ok = false; break; }
+      }
+      if (ok) {
+        matches.push(item);
+        if (matches.length >= 25) break;
+      }
+    }
+
+    let html = matches.map(m => `
+      <div class="ac-item" onclick="seleccionarCustodio('${m.id.replace(/'/g, "\'")}', '${m.n.replace(/'/g, "\'")}', ${m.nuevo})">
+        <span class="ac-name">${m.n} ${m.nuevo ? '<small style="color:#059669;">(Nuevo)</small>' : ''}</span>
+        <span class="ac-id">Cédula / ID: ${m.id}</span>
+      </div>
+    `).join('');
+
+    html += `
+      <div class="ac-new" onclick="abrirModalNuevoCustodio('${qRaw.replace(/'/g, "\'")}')">
+        <span>➕</span>
+        <span>¿No está en la lista? Registrar a "${qRaw.toUpperCase()}" como nuevo</span>
+      </div>
+    `;
+
+    acList.innerHTML = html;
+    acList.style.display = 'block';
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.search-wrapper')) {
+      acList.style.display = 'none';
+    }
+  });
+
+  function seleccionarCustodio(id, nombre, esNuevo = false) {
+    document.getElementById('inpIdCustodio').value = id;
+    document.getElementById('inpNombreCustodio').value = nombre.toUpperCase();
+    inpBuscar.value = `${id} - ${nombre.toUpperCase()}`;
+    btnClear.style.display = 'flex';
+    acList.style.display = 'none';
+
+    const chip = document.getElementById('chipEstadoCustodio');
+    if (esNuevo) {
+      chip.className = 'chip-tag chip-nuevo';
+      chip.textContent = '✓ Custodio Nuevo Registrado';
+    } else {
+      chip.className = 'chip-tag chip-oficial';
+      chip.textContent = '✓ Catálogo Oficial Xpertus';
+    }
+    guardarLotePreferencias();
+  }
+
+  function limpiarCustodio() {
+    inpBuscar.value = '';
+    document.getElementById('inpIdCustodio').value = '';
+    document.getElementById('inpNombreCustodio').value = '';
+    btnClear.style.display = 'none';
+    acList.style.display = 'none';
+    const chip = document.getElementById('chipEstadoCustodio');
+    chip.className = 'chip-tag chip-oficial';
+    chip.textContent = 'Sin seleccionar';
+    inpBuscar.focus();
+  }
+
+  // Detectar si escriben cédula manualmente y autocompletar nombre si existe
+  document.getElementById('inpIdCustodio').addEventListener('blur', function() {
+    const val = this.value.trim();
+    if (!val) return;
+    const found = getTodosCustodios().find(c => c.id === val);
+    if (found) {
+      seleccionarCustodio(found.id, found.n, found.nuevo);
+    } else if (document.getElementById('inpNombreCustodio').value.trim()) {
+      const chip = document.getElementById('chipEstadoCustodio');
+      chip.className = 'chip-tag chip-nuevo';
+      chip.textContent = '✎ Custodio Manual / Nuevo';
+    }
+  });
+
+  // Modal Custodio Nuevo
+  function abrirModalNuevoCustodio(prefill = '') {
+    acList.style.display = 'none';
+    const limpio = prefill.trim();
+    if (/^\d+$/.test(limpio)) {
+      document.getElementById('newCustId').value = limpio;
+      document.getElementById('newCustName').value = '';
+    } else {
+      document.getElementById('newCustId').value = '';
+      document.getElementById('newCustName').value = limpio.toUpperCase();
+    }
+    document.getElementById('modalNuevoCustodio').classList.add('open');
+    setTimeout(() => {
+      if (!document.getElementById('newCustId').value) {
+        document.getElementById('newCustId').focus();
+      } else {
+        document.getElementById('newCustName').focus();
+      }
+    }, 80);
+  }
+
+  function cerrarModalNuevoCustodio() {
+    document.getElementById('modalNuevoCustodio').classList.remove('open');
+  }
+
+  async function confirmarNuevoCustodio() {
+    const id = document.getElementById('newCustId').value.trim();
+    const nombre = document.getElementById('newCustName').value.trim().toUpperCase();
+
+    if (!id) {
+      showToast('Ingresa la cédula o identificación del custodio', 'err');
+      return;
+    }
+    if (!nombre || nombre.length < 4) {
+      showToast('Ingresa los apellidos y nombres completos', 'err');
+      return;
+    }
+
+    const nuevoObj = { id, n: nombre, createdAt: new Date().toISOString() };
+    await dbPut('custom_custodios', nuevoObj);
+    customCustodios = await dbGetAll('custom_custodios');
+
+    seleccionarCustodio(id, nombre, true);
+    cerrarModalNuevoCustodio();
+    actualizarContadores();
+    showToast(`Custodio guardado: ${nombre}`, 'ok');
+  }
+
+  // ==========================================
+  // 4. CONTADORES EN TIEMPO REAL
+  // ==========================================
+  function actualizarContadores(animar = false) {
+    const total = registros.length;
+    const ubiActual = normalizarTexto(document.getElementById('inpUbicacion').value);
+    const enUbi = ubiActual
+      ? registros.filter(r => normalizarTexto(r.ubicacion) === ubiActual).length
+      : 0;
+
+    document.getElementById('cntSession').textContent = sessionCount;
+    document.getElementById('cntLocation').textContent = enUbi;
+    document.getElementById('cntTotal').textContent = total;
+    document.getElementById('btnSaveCounter').textContent = total;
+    document.getElementById('navBadgeCount').textContent = total;
+    document.getElementById('histCount').textContent = total;
+    document.getElementById('cntNuevosCust').textContent = customCustodios.length;
+
+    if (animar) {
+      ['pillSession', 'pillLocation', 'pillTotal'].forEach(pid => {
+        const el = document.getElementById(pid);
+        el.classList.remove('pulse');
+        void el.offsetWidth;
+        el.classList.add('pulse');
+        setTimeout(() => el.classList.remove('pulse'), 450);
+      });
+    }
+  }
+
+  function resetSessionCounter() {
+    sessionCount = 0;
+    localStorage.setItem('ute_session_count', '0');
+    actualizarContadores();
+    showToast('Contador de sesión reiniciado a 0', 'ok');
+  }
+
+  document.getElementById('inpUbicacion').addEventListener('input', () => {
+    actualizarContadores(false);
+    guardarLotePreferencias();
+  });
+  document.getElementById('inpCentroCosto').addEventListener('input', guardarLotePreferencias);
+
+  function guardarLotePreferencias() {
+    const prefs = {
+      ubicacion: document.getElementById('inpUbicacion').value,
+      centroCosto: document.getElementById('inpCentroCosto').value,
+      idCustodio: document.getElementById('inpIdCustodio').value,
+      nombreCustodio: document.getElementById('inpNombreCustodio').value,
+      acta: document.getElementById('inpActa').value
+    };
+    localStorage.setItem('ute_lote_prefs', JSON.stringify(prefs));
+  }
+
+  function cargarLotePreferencias() {
+    try {
+      const raw = localStorage.getItem('ute_lote_prefs');
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p.ubicacion) document.getElementById('inpUbicacion').value = p.ubicacion;
+      if (p.centroCosto) document.getElementById('inpCentroCosto').value = p.centroCosto;
+      if (p.acta) document.getElementById('inpActa').value = p.acta;
+      if (p.idCustodio && p.nombreCustodio) {
+        const esNuevo = customCustodios.some(c => c.id === p.idCustodio);
+        seleccionarCustodio(p.idCustodio, p.nombreCustodio, esNuevo);
+      }
+    } catch (e) {}
+  }
+
+  function toggleLockBatch() {
+    batchLocked = !batchLocked;
+    const btn = document.getElementById('btnLockBatch');
+    if (batchLocked) {
+      btn.classList.add('locked');
+      btn.textContent = '🔒 Fijo entre escaneos';
+    } else {
+      btn.classList.remove('locked');
+      btn.textContent = '🔓 Limpiar tras guardar';
+    }
+  }
+
+  // ==========================================
+  // 5. GUARDADO DE REGISTROS + SONIDO + VIBRACIÓN
+  // ==========================================
+  function beepFeedback(tipo = 'ok') {
+    try {
+      if (navigator.vibrate) {
+        navigator.vibrate(tipo === 'ok' ? [60] : [120, 60, 120]);
+      }
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = tipo === 'ok' ? 880 : 260;
+      gain.gain.value = 0.12;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { osc.stop(); ctx.close(); }, tipo === 'ok' ? 110 : 240);
+    } catch (e) {}
+  }
+
+  function showToast(msg, tipo = '') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'show ' + tipo;
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => { t.className = ''; }, 2600);
+  }
+
+  async function guardarRegistro() {
+    const codigo = document.getElementById('inpCodigo').value.trim();
+    const ubicacion = document.getElementById('inpUbicacion').value.trim();
+    const centroCosto = document.getElementById('inpCentroCosto').value.trim();
+    const idCustodio = document.getElementById('inpIdCustodio').value.trim();
+    const nombreCustodio = document.getElementById('inpNombreCustodio').value.trim().toUpperCase();
+    const estadoFisico = document.getElementById('selEstado').value;
+    const etiquetado = document.getElementById('selEtiquetado').value;
+    const acta = document.getElementById('inpActa').value.trim();
+    const obs = document.getElementById('inpObs').value.trim();
+
+    if (!codigo) {
+      beepFeedback('err');
+      showToast('Escanea o digita el código del bien', 'err');
+      document.getElementById('inpCodigo').focus();
+      return;
+    }
+
+    // Verificar si el código ya fue escaneado previamente en esta lista
+    const yaExiste = registros.some(r => normalizarTexto(r.codigo) === normalizarTexto(codigo));
+
+    // Formato compatible con hoja 4_LEVANTAMIENTO_CAMPO:
+    // Col H (CUSTODIO_SELECCION) usa "CEDULA - APELLIDOS NOMBRES" para que Col I y J extraigan automático
+    const custodioSeleccion = (idCustodio && nombreCustodio)
+      ? `${idCustodio} - ${nombreCustodio}`
+      : (nombreCustodio || idCustodio);
+
+    const hoy = new Date();
+    const fechaISO = hoy.toISOString().split('T')[0];
+
+    const item = {
+      codigo,
+      fecha: fechaISO,
+      hora: hoy.toTimeString().slice(0, 8),
+      centroCosto,
+      ubicacion,
+      custodioSeleccion,
+      idCustodio,
+      nombreCustodio,
+      estadoFisico,
+      etiquetado,
+      acta,
+      obs
+    };
+
+    await dbAdd('registros', item);
+    registros = await dbGetAll('registros');
+
+    sessionCount += 1;
+    localStorage.setItem('ute_session_count', String(sessionCount));
+    guardarLotePreferencias();
+
+    // Limpiar campos del bien para siguiente lectura rápida
+    document.getElementById('inpCodigo').value = '';
+    document.getElementById('inpObs').value = '';
+    if (!batchLocked) {
+      document.getElementById('inpUbicacion').value = '';
+      document.getElementById('inpCentroCosto').value = '';
+      limpiarCustodio();
+    }
+
+    actualizarContadores(true);
+    beepFeedback('ok');
+
+    if (yaExiste) {
+      showToast(`⚠️ Guardado (#${registros.length}) - Código repetido: ${codigo}`, 'warn');
+    } else {
+      showToast(`✅ Guardado (#${registros.length} total | ${sessionCount} sesión): ${codigo}`, 'ok');
+    }
+
+    if (!camActive) {
+      document.getElementById('inpCodigo').focus();
+    }
+  }
+
+  // Enter en campo código guarda directo (ideal para pistola Bluetooth/USB en celular)
+  document.getElementById('inpCodigo').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      guardarRegistro();
+    }
+  });
+
+  // ==========================================
+  // 6. ESCÁNER CÁMARA HTML5-QRCODE
+  // ==========================================
+  async function toggleCamera() {
+    const container = document.getElementById('reader-container');
+    const btn = document.getElementById('btnToggleCam');
+
+    if (camActive && html5QrCode) {
+      try {
+        await html5QrCode.stop();
+        html5QrCode.clear();
+      } catch (e) {}
+      camActive = false;
+      container.style.display = 'none';
+      btn.textContent = '📷 Cámara';
+      return;
+    }
+
+    container.style.display = 'block';
+    btn.textContent = '⏹ Cerrar';
+    html5QrCode = new Html5Qrcode('reader');
+
+    try {
+      await html5QrCode.start(
+        { facingMode: 'environment' },
+        { fps: 12, qrbox: { width: 260, height: 140 } },
+        (decodedText) => {
+          const now = Date.now();
+          if (decodedText === lastScannedCode && (now - lastScanTime) < 2200) return;
+          lastScannedCode = decodedText;
+          lastScanTime = now;
+
+          document.getElementById('inpCodigo').value = decodedText.trim();
+          if (document.getElementById('chkAutoSave').checked) {
+            guardarRegistro();
+          } else {
+            beepFeedback('ok');
+            showToast(`Leído: ${decodedText.trim()}`, 'ok');
+          }
+        },
+        () => {}
+      );
+      camActive = true;
+    } catch (err) {
+      container.style.display = 'none';
+      btn.textContent = '📷 Cámara';
+      showToast('No se pudo abrir la cámara. Verifica permisos HTTPS/localhost.', 'err');
+    }
+  }
+
+  // ==========================================
+  // 7. HISTORIAL Y EXPORTACIÓN EXCEL UTE v15
+  // ==========================================
+  function renderHistorial() {
+    const q = normalizarTexto(document.getElementById('inpFiltroHist').value);
+    const cont = document.getElementById('listaRegistros');
+    const filtrados = registros.slice().reverse().filter(r => {
+      if (!q) return true;
+      return normalizarTexto(`${r.codigo} ${r.custodioSeleccion} ${r.ubicacion} ${r.obs}`).includes(q);
+    });
+
+    if (filtrados.length === 0) {
+      cont.innerHTML = '<p style="text-align:center; color:#64748b; font-size:0.85rem; padding:16px 0;">No hay bienes registrados todavía.</p>';
+      return;
+    }
+
+    cont.innerHTML = filtrados.map((r, idx) => {
+      const numOrden = registros.length - idx;
+      return `
+        <div class="rec-item">
+          <div>
+            <div class="rec-code">#${numOrden} · ${r.codigo}</div>
+            <div class="rec-meta">
+              <b>Custodio:</b> ${r.custodioSeleccion || '(Sin custodio)'}<br/>
+              <b>Ubicación:</b> ${r.ubicacion || '(Sin ubicación)'}<br/>
+              <b>Estado:</b> ${r.estadoFisico} · <b>Etiq:</b> ${r.etiquetado} · <small>${r.fecha} ${r.hora}</small>
+              ${r.obs ? `<br/><b>Obs:</b> ${r.obs}` : ''}
             </div>
+          </div>
+          <button type="button" class="rec-del" onclick="eliminarRegistro(${r.uid})">Borrar</button>
+        </div>
+      `;
+    }).join('');
+  }
 
-            <div class="scanner-controls">
-                <button type="button" id="btn-scan" class="btn primary">📷 Escanear Código de Barras</button>
-                <button type="button" id="btn-stop-scan" class="btn danger hidden">⏹ Detener Cámara</button>
-            </div>
+  async function eliminarRegistro(uid) {
+    if (!confirm('¿Eliminar este registro escaneado?')) return;
+    await dbDelete('registros', uid);
+    registros = await dbGetAll('registros');
+    actualizarContadores();
+    renderHistorial();
+    showToast('Registro eliminado', 'warn');
+  }
 
-            <!-- Controles en vivo de Zoom y Linterna -->
-            <div id="camera-tools" class="camera-tools hidden">
-                <div class="zoom-control">
-                    <span>🔍 Zoom: <strong id="zoom-val">1.0x</strong></span>
-                    <input type="range" id="camera-zoom" min="1" max="4" step="0.1" value="1">
-                </div>
-                <button type="button" id="btn-torch" class="btn secondary small hidden">🔦 Linterna</button>
-            </div>
+  async function borrarTodosRegistros() {
+    if (registros.length === 0) return;
+    if (!confirm(`¿Seguro que deseas borrar los ${registros.length} registros almacenados en este teléfono?`)) return;
+    await dbClear('registros');
+    registros = [];
+    sessionCount = 0;
+    localStorage.setItem('ute_session_count', '0');
+    actualizarContadores();
+    renderHistorial();
+    showToast('Base local vaciada', 'warn');
+  }
 
-            <!-- Tarjeta flotante de última lectura en Modo Ráfaga -->
-            <div id="burst-overlay" class="burst-banner hidden"></div>
+  function exportarExcel() {
+    if (registros.length === 0) {
+      showToast('No hay registros para exportar', 'warn');
+      return;
+    }
 
-            <div id="reader" class="hidden"></div>
-        </section>
+    // Estructura exacta compatible con 4_LEVANTAMIENTO_CAMPO (Columnas A a O)
+    const rows = registros.map(r => ({
+      'DATO_LEIDO_CAMPO': r.codigo,
+      'FECHA_VALIDACION': r.fecha,
+      'ESTADO_VALIDACION': '', // Se calcula con tu fórmula en Excel
+      'CODIGO_OFICIAL_RESUELTO': '', // Fórmula en Excel
+      'TIPO_COINCIDENCIA': '', // Fórmula en Excel
+      'CENTRO_COSTOS_1_REAL': r.centroCosto,
+      'UBICACION_FISICA_REAL': r.ubicacion,
+      'CUSTODIO_SELECCION': r.custodioSeleccion,
+      'ID_CUSTODIO_FINAL': r.idCustodio,
+      'CUSTODIO_FINAL': r.nombreCustodio,
+      'ESTADO_EN_XPERTUS': '', // Fórmula en Excel
+      'ESTADO_FISICO_REAL': r.estadoFisico,
+      'ETIQUETADO_REAL': r.etiquetado,
+      'NO_TRAMITE_ACTA': r.acta,
+      'OBSERVACIONES_CAMPO': r.obs
+    }));
 
-        <!-- Paso 3: Validación y Actualización en Sitio -->
-        <section class="card">
-            <div id="ubicacion-progress" class="ubic-progress hidden"></div>
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, 'LEVANTAMIENTO_MOVIL');
 
-            <form id="asset-form">
-                <div class="form-group">
-                    <label for="codigo">Código Actual o Código Anterior (C / BQT) *</label>
-                    <div class="input-with-btn">
-                        <input type="text" id="codigo" required placeholder="Escanea o escribe (ej. 52375, 0000052375 o BQT00051402)" autocomplete="off">
-                        <button type="button" id="btn-buscar-codigo" class="btn secondary">🔍 Validar</button>
-                    </div>
-                </div>
+    if (customCustodios.length > 0) {
+      const rowsCust = customCustodios.map(c => ({
+        'ID_CUSTODIO': c.id,
+        'CUSTODIO_COMPLETO': c.n,
+        'CONCATENADO_CATALOGO': `${c.id} - ${c.n}`
+      }));
+      const wsCust = XLSX.utils.json_to_sheet(rowsCust);
+      XLSX.utils.book_append_sheet(wb, wsCust, 'CUSTODIOS_NUEVOS');
+    }
 
-                <div id="validation-banner" class="banner hidden"></div>
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    XLSX.writeFile(wb, `UTE_Levantamiento_Campo_${stamp}.xlsx`);
+    showToast(`Excel descargado (${registros.length} registros)`, 'ok');
+  }
 
-                <div id="system-data-box" class="system-box hidden">
-                    <div class="system-box-header">📋 Datos Registrados en el Sistema:</div>
-                    <div class="system-grid">
-                        <div><span>Código Actual:</span> <strong id="sys-cod-actual">-</strong></div>
-                        <div><span>Cód. Anterior:</span> <strong id="sys-cod-ant">-</strong></div>
-                        <div class="full-col"><span>Descripción:</span> <strong id="sys-desc">-</strong></div>
-                        <div><span>Ubicación Sistema:</span> <strong id="sys-ubic">-</strong></div>
-                        <div><span>ID Custodio Sistema:</span> <strong id="sys-id-cust">-</strong></div>
-                        <div class="full-col"><span>Custodio Sistema:</span> <strong id="sys-cust">-</strong></div>
-                    </div>
-                </div>
+  function exportarCSV() {
+    if (registros.length === 0) {
+      showToast('No hay registros para exportar', 'warn');
+      return;
+    }
+    const headers = ['DATO_LEIDO_CAMPO','FECHA_VALIDACION','CENTRO_COSTOS_1_REAL','UBICACION_FISICA_REAL','CUSTODIO_SELECCION','ID_CUSTODIO','CUSTODIO_NOMBRE','ESTADO_FISICO_REAL','ETIQUETADO_REAL','NO_TRAMITE_ACTA','OBSERVACIONES_CAMPO'];
+    const lines = [headers.join(';')];
+    for (const r of registros) {
+      const vals = [r.codigo, r.fecha, r.centroCosto, r.ubicacion, r.custodioSeleccion, r.idCustodio, r.nombreCustodio, r.estadoFisico, r.etiquetado, r.acta, r.obs]
+        .map(v => `"${(v || '').toString().replace(/"/g, '""')}"`);
+      lines.push(vals.join(';'));
+    }
+    const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `UTE_Respaldo_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
-                <hr class="divider">
+  function exportarCustodiosNuevos() {
+    if (customCustodios.length === 0) {
+      showToast('Aún no has registrado custodios nuevos', 'warn');
+      return;
+    }
+    const rows = customCustodios.map(c => ({
+      'ID_CUSTODIO': c.id,
+      'APELLIDOS_NOMBRES': c.n,
+      'FORMATO_7_CATALOGOS': `${c.id} - ${c.n}`
+    }));
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, 'CUSTODIOS_NUEVOS');
+    XLSX.writeFile(wb, `UTE_Custodios_Nuevos_${new Date().toISOString().slice(0,10)}.xlsx`);
+  }
 
-                <div class="form-group">
-                    <label for="descripcion">Descripción del Bien (Verificada) *</label>
-                    <input type="text" id="descripcion" required placeholder="Ej. Monitor Dell 24 pulgadas">
-                </div>
+  // ==========================================
+  // 8. NAVEGACIÓN Y SERVICE WORKER
+  // ==========================================
+  function switchView(name) {
+    ['Capture', 'History', 'Export'].forEach(v => {
+      document.getElementById('view' + v).classList.toggle('active', v === name);
+      document.getElementById('nav' + v).classList.toggle('active', v === name);
+    });
+    if (name === 'History') renderHistorial();
+  }
 
-                <div class="row">
-                    <div class="form-group">
-                        <label for="ubicacion">Ubicación Física Actual (En Sitio) *</label>
-                        <input type="text" id="ubicacion" required placeholder="Ej. Bloque D - Lab 2">
-                    </div>
-                    <div class="form-group">
-                        <label for="estado">Estado Físico</label>
-                        <select id="estado">
-                            <option value="Bueno">Bueno</option>
-                            <option value="Regular">Regular</option>
-                            <option value="Malo">Malo</option>
-                            <option value="Para Baja">Para Baja</option>
-                        </select>
-                    </div>
-                </div>
+  window.addEventListener('online', () => {
+    document.getElementById('netStatus').textContent = '● En línea (Cache OK)';
+  });
+  window.addEventListener('offline', () => {
+    document.getElementById('netStatus').textContent = '● Modo Offline';
+  });
 
-                <div class="row">
-                    <div class="form-group">
-                        <label for="id_custodio">ID / Cédula Custodio Actual *</label>
-                        <div class="input-with-btn">
-                            <input type="text" id="id_custodio" required placeholder="Ej. 1712345678" autocomplete="off">
-                            <button type="button" id="btn-buscar-custodio" class="btn secondary small" title="Buscar custodio por ID">🔍</button>
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label for="custodio">Nombre Custodio Actual *</label>
-                        <input type="text" id="custodio" required placeholder="Se autocompleta si existe o digita nuevo">
-                    </div>
-                </div>
-                <div id="custodio-feedback" class="custodio-hint hidden"></div>
+  (async function init() {
+    await openDB();
+    registros = await dbGetAll('registros');
+    customCustodios = await dbGetAll('custom_custodios');
+    poblarDatalists();
+    cargarLotePreferencias();
+    actualizarContadores();
 
-                <div class="form-group">
-                    <label for="observacion">Observación / Novedad</label>
-                    <input type="text" id="observacion" placeholder="Ej. Etiquetado con código anterior BQT...">
-                </div>
-
-                <div class="form-group checkbox-group">
-                    <input type="checkbox" id="fijar-sitio">
-                    <label for="fijar-sitio">Fijar Ubicación y Custodio de este sitio (recomendado para Modo Ráfaga)</label>
-                </div>
-
-                <button type="submit" class="btn success full-width">💾 Guardar Verificación / Cambio</button>
-            </form>
-        </section>
-
-        <!-- Paso 4: Registros Capturados y Exportación -->
-        <section class="card">
-            <div class="list-header">
-                <h2>Activos Verificados (<span id="count">0</span>)</h2>
-                <div class="export-actions">
-                    <button type="button" id="btn-export-xlsx" class="btn excel">📊 Excel (.xlsx)</button>
-                    <button type="button" id="btn-export-csv" class="btn secondary">📄 CSV</button>
-                </div>
-            </div>
-
-            <div class="search-box">
-                <input type="text" id="search" placeholder="🔍 Filtrar por código actual, anterior, novedad, custodio o ubicación...">
-            </div>
-
-            <div class="table-container">
-                <table id="records-table">
-                    <thead>
-                        <tr>
-                            <th>Novedad</th>
-                            <th>Código Actual</th>
-                            <th>Cód. Anterior</th>
-                            <th>Código Leído</th>
-                            <th>Descripción</th>
-                            <th>Ubicación Sitio</th>
-                            <th>Ubicación Sistema</th>
-                            <th>Custodio Sitio</th>
-                            <th>Custodio Sistema</th>
-                            <th>Fecha</th>
-                            <th>Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody id="records-body"></tbody>
-                </table>
-            </div>
-
-            <div class="danger-zone">
-                <button type="button" id="btn-clear-all" class="btn outline-danger">🗑️ Borrar Capturas Locales</button>
-            </div>
-        </section>
-    </main>
-
-    <div id="toast" class="toast hidden"></div>
-    <script src="app.js"></script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  })();
+</script>
 </body>
 </html>

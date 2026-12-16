@@ -1,18 +1,17 @@
-const CACHE_NAME = 'activos-pwa-cache-v7';
+const CACHE_NAME = 'ute-activos-pwa-v15';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './catalogos.js',
   './manifest.json',
-  './icon.svg',
-  './html5-qrcode.min.js',
-  './xlsx.full.min.js'
+  './icon.svg'
 ];
 
 self.addEventListener('install', (e) => {
+  e.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+  );
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
 });
 
 self.addEventListener('activate', (e) => {
@@ -21,8 +20,11 @@ self.addEventListener('activate', (e) => {
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
+  self.clients.claim();
 });
 
 self.addEventListener('fetch', (e) => {
-  e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request)));
+  e.respondWith(
+    caches.match(e.request).then((cached) => cached || fetch(e.request))
+  );
 });
