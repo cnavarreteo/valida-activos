@@ -855,14 +855,27 @@
     if (!q) return null;
     const qSinCeros = stripLeadingZeros(q);
 
-    let act = MAP_ACTIVOS_EXACTO.get(q)
-           || MAP_ACTIVOS_SIN_CEROS.get(qSinCeros)
-           || MAP_SERIES.get(q)
-           || MAP_COD_ANTERIOR.get(q);
+    let act = null;
+    let tipoCoincidencia = '';
+
+    if (MAP_ACTIVOS_EXACTO.has(q)) {
+      act = MAP_ACTIVOS_EXACTO.get(q);
+      tipoCoincidencia = '1. CODIGO ACTUAL';
+    } else if (MAP_ACTIVOS_SIN_CEROS.has(qSinCeros)) {
+      act = MAP_ACTIVOS_SIN_CEROS.get(qSinCeros);
+      tipoCoincidencia = '1. CODIGO ACTUAL';
+    } else if (MAP_COD_ANTERIOR.has(q)) {
+      act = MAP_COD_ANTERIOR.get(q);
+      tipoCoincidencia = '2. COD. ANTERIOR';
+    } else if (MAP_SERIES.has(q)) {
+      act = MAP_SERIES.get(q);
+      tipoCoincidencia = '3. NUMERO DE SERIE (ETIQUETAR)';
+    }
 
     if (act) {
       return {
         tipo: 'ACTIVO',
+        tipoCoincidencia,
         codigoOficial: act[0],
         descripcion: act[1],
         marca: act[2],
@@ -881,6 +894,7 @@
     if (baja) {
       return {
         tipo: 'BAJA',
+        tipoCoincidencia: 'BAJA EN XPERTUS',
         codigoOficial: baja[0],
         descripcion: baja[1],
         marca: baja[2],
@@ -1393,7 +1407,9 @@
 
     const item = {
       codigo,
-      codigoOficial: hallazgo ? hallazgo.codigoOficial : '',
+      estadoValidacion: hallazgo ? 'REGULARIZADO' : 'PENDIENTE VERIFICAR',
+      codigoOficial: hallazgo ? hallazgo.codigoOficial : 'NO ENCONTRADO',
+      tipoCoincidencia: hallazgo ? hallazgo.tipoCoincidencia : 'NO ENCONTRADO',
       descripcionMaestra: hallazgo ? hallazgo.descripcion : 'NO CONSTA EN BASE 61K',
       estadoMaestra: hallazgo ? hallazgo.estado : 'NO ENCONTRADO',
       tipoMaestra: hallazgo ? hallazgo.tipo : 'NUEVO',
@@ -1573,23 +1589,33 @@
       return;
     }
 
-    const rows = registros.map(r => ({
-      'DATO_LEIDO_CAMPO': r.codigo,
-      'FECHA_VALIDACION': r.fecha,
-      'ESTADO_VALIDACION': '',
-      'CODIGO_OFICIAL_RESUELTO': '',
-      'TIPO_COINCIDENCIA': '',
-      'CENTRO_COSTOS_1_REAL': r.centroCosto,
-      'UBICACION_FISICA_REAL': r.ubicacion,
-      'CUSTODIO_SELECCION': r.custodioSeleccion,
-      'ID_CUSTODIO_FINAL': r.idCustodio,
-      'CUSTODIO_FINAL': r.nombreCustodio,
-      'ESTADO_EN_XPERTUS': '',
-      'ESTADO_FISICO_REAL': r.estadoFisico,
-      'ETIQUETADO_REAL': r.etiquetado,
-      'NO_TRAMITE_ACTA': r.acta,
-      'OBSERVACIONES_CAMPO': r.obs
-    }));
+    const rows = registros.map(r => {
+      const h = (!r.codigoOficial || !r.tipoCoincidencia || !r.estadoMaestra)
+        ? buscarEnBaseMaestra(r.codigo)
+        : null;
+      const estadoVal = r.estadoValidacion || ((r.codigoOficial && r.codigoOficial !== 'NO ENCONTRADO') || h ? 'REGULARIZADO' : 'PENDIENTE VERIFICAR');
+      const codOficial = r.codigoOficial || (h ? h.codigoOficial : 'NO ENCONTRADO');
+      const tipoCoin = r.tipoCoincidencia || (h ? h.tipoCoincidencia : 'NO ENCONTRADO');
+      const estadoXpertus = r.estadoMaestra || (h ? h.estado : 'NO ENCONTRADO');
+
+      return {
+        'DATO_LEIDO_CAMPO': r.codigo,
+        'FECHA_VALIDACION': r.fecha,
+        'ESTADO_VALIDACION': estadoVal,
+        'CODIGO_OFICIAL_RESUELTO': codOficial,
+        'TIPO_COINCIDENCIA': tipoCoin,
+        'CENTRO_COSTOS_1_REAL': r.centroCosto,
+        'UBICACION_FISICA_REAL': r.ubicacion,
+        'CUSTODIO_SELECCION': r.custodioSeleccion,
+        'ID_CUSTODIO_FINAL': r.idCustodio,
+        'CUSTODIO_FINAL': r.nombreCustodio,
+        'ESTADO_EN_XPERTUS': estadoXpertus,
+        'ESTADO_FISICO_REAL': r.estadoFisico,
+        'ETIQUETADO_REAL': r.etiquetado,
+        'NO_TRAMITE_ACTA': r.acta,
+        'OBSERVACIONES_CAMPO': r.obs
+      };
+    });
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -1615,10 +1641,17 @@
       showToast('No hay registros para exportar', 'warn');
       return;
     }
-    const headers = ['DATO_LEIDO_CAMPO','FECHA_VALIDACION','CENTRO_COSTOS_1_REAL','UBICACION_FISICA_REAL','CUSTODIO_SELECCION','ID_CUSTODIO','CUSTODIO_NOMBRE','ESTADO_FISICO_REAL','ETIQUETADO_REAL','NO_TRAMITE_ACTA','OBSERVACIONES_CAMPO'];
+    const headers = ['DATO_LEIDO_CAMPO','FECHA_VALIDACION','ESTADO_VALIDACION','CODIGO_OFICIAL_RESUELTO','TIPO_COINCIDENCIA','CENTRO_COSTOS_1_REAL','UBICACION_FISICA_REAL','CUSTODIO_SELECCION','ID_CUSTODIO_FINAL','CUSTODIO_FINAL','ESTADO_EN_XPERTUS','ESTADO_FISICO_REAL','ETIQUETADO_REAL','NO_TRAMITE_ACTA','OBSERVACIONES_CAMPO'];
     const lines = [headers.join(';')];
     for (const r of registros) {
-      const vals = [r.codigo, r.fecha, r.centroCosto, r.ubicacion, r.custodioSeleccion, r.idCustodio, r.nombreCustodio, r.estadoFisico, r.etiquetado, r.acta, r.obs]
+      const h = (!r.codigoOficial || !r.tipoCoincidencia || !r.estadoMaestra)
+        ? buscarEnBaseMaestra(r.codigo)
+        : null;
+      const estadoVal = r.estadoValidacion || ((r.codigoOficial && r.codigoOficial !== 'NO ENCONTRADO') || h ? 'REGULARIZADO' : 'PENDIENTE VERIFICAR');
+      const codOficial = r.codigoOficial || (h ? h.codigoOficial : 'NO ENCONTRADO');
+      const tipoCoin = r.tipoCoincidencia || (h ? h.tipoCoincidencia : 'NO ENCONTRADO');
+      const estadoXpertus = r.estadoMaestra || (h ? h.estado : 'NO ENCONTRADO');
+      const vals = [r.codigo, r.fecha, estadoVal, codOficial, tipoCoin, r.centroCosto, r.ubicacion, r.custodioSeleccion, r.idCustodio, r.nombreCustodio, estadoXpertus, r.estadoFisico, r.etiquetado, r.acta, r.obs]
         .map(v => `"${(v || '').toString().replace(/"/g, '""')}"`);
       lines.push(vals.join(';'));
     }
