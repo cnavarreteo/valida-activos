@@ -4,13 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1e3a8a" />
-  <title>Activos UTE · Campo + Base 61K</title>
+  <title>Activos UTE · Campo (v16.5 Limpia)</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
-  <script src="catalogos.js"></script>
-  <script src="base_maestra.js"></script>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -531,8 +529,8 @@
 
 <header>
   <div class="header-top">
-    <div class="app-title">📦 Inventario UTE · Base 61K</div>
-    <span class="badge-offline" id="netStatus">● 61,459 Bienes Offline</span>
+    <div class="app-title">📦 Inventario UTE · Campo</div>
+    <span class="badge-offline" id="netStatus">● 0 Bienes (Sin base)</span>
   </div>
   <div class="counters-bar">
     <div class="counter-pill" id="pillSession">
@@ -586,7 +584,7 @@
       <!-- TARJETA DE RESULTADO EN VIVO DE BASE MAESTRA (61,459 ACTIVOS + 6,876 BAJAS) -->
       <div class="ficha-maestra" id="fichaMaestra">
         <span class="ficha-badge fb-activo" id="fmBadge">🔍 Esperando lectura...</span>
-        <div class="ficha-desc" id="fmDesc">Escanea o escribe un código para ver sus datos de Xpertus al instante</div>
+        <div class="ficha-desc" id="fmDesc">Carga tu archivo Excel (.xlsx o .xlsb) en Exportar para consultar tus activos offline</div>
         <div class="ficha-grid" id="fmGrid" style="display:none;">
           <div>Código Oficial: <span id="fmCodOficial">-</span></div>
           <div>Estado Xpertus: <span id="fmEstado">-</span></div>
@@ -721,21 +719,21 @@
   <section id="viewExport" class="view-section">
     <div class="card">
       <div class="card-header">
-        <div class="card-title">🔄 Actualizar Base Maestra (.xlsx)</div>
+        <div class="card-title">🔄 Cargar / Actualizar Base Maestra (.xlsx / .xlsb)</div>
       </div>
       <p style="font-size:0.82rem; color:#475569; margin-top:0; line-height:1.45;">
         Carga tu archivo maestro <b>SISTEMA_ACTIVOS_UTE_INTEGRAL.xlsx</b> cada vez que tengas cambios en Xpertus, bajas o catálogos. Se guardará en este dispositivo para uso 100% offline.
       </p>
       <div id="infoBaseActual" style="font-size:0.78rem; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px; margin-bottom:10px; color:#334155;">
-        Base activa: <b>Precargada v16</b>
+        Base activa: <b>Sin base cargada (en blanco)</b>
       </div>
-      <input type="file" id="inpExcelMaestro" accept=".xlsx,.xls,.xlsm" style="display:none;" onchange="procesarExcelMaestro(event)" />
+      <input type="file" id="inpExcelMaestro" accept=".xlsx,.xlsb,.xls,.xlsm" style="display:none;" onchange="procesarExcelMaestro(event)" />
       <div style="display:flex; flex-direction:column; gap:8px;">
         <button type="button" class="btn btn-export" style="background:linear-gradient(135deg,#0284c7 0%,#1d4ed8 100%);" onclick="document.getElementById('inpExcelMaestro').click()">
-          📂 Cargar / Actualizar Excel Maestro (.xlsx)
+          📂 Cargar / Actualizar Excel Maestro (.xlsx / .xlsb)
         </button>
-        <button type="button" class="btn btn-secondary" id="btnRestaurarBase" style="display:none; font-size:0.82rem;" onclick="restaurarBasePrecargada()">
-          ↩️ Restaurar Base Precargada Original
+        <button type="button" class="btn btn-secondary" id="btnRestaurarBase" style="display:none; font-size:0.82rem;" onclick="vaciarBaseMaestra()">
+          🧹 Vaciar Base Maestra (Dejar en 0)
         </button>
       </div>
       <div id="estadoCargaExcel" style="display:none; margin-top:8px; font-size:0.8rem; font-weight:600; color:#0f172a; padding:8px 10px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe;"></div>
@@ -844,12 +842,13 @@
     return s;
   }
 
-  let ACTIVOS_ACTUALES = (typeof BASE_ACTIVOS_61K !== 'undefined') ? BASE_ACTIVOS_61K : [];
-  let BAJAS_ACTUALES = (typeof BASE_BAJAS_XPERTUS !== 'undefined') ? BASE_BAJAS_XPERTUS : [];
-  let UBICACIONES_ACTUALES = (typeof CATALOGO_UBICACIONES !== 'undefined') ? CATALOGO_UBICACIONES : [];
-  let CENTROS_ACTUALES = (typeof CATALOGO_CENTROS_COSTO !== 'undefined') ? CATALOGO_CENTROS_COSTO : [];
-  let CUSTODIOS_ACTUALES = (typeof CATALOGO_CUSTODIOS !== 'undefined') ? CATALOGO_CUSTODIOS : [];
-  let ESTADOS_ACTUALES = (typeof CATALOGO_ESTADOS_FISICOS !== 'undefined') ? CATALOGO_ESTADOS_FISICOS : [];
+  let ACTIVOS_ACTUALES = [];
+  let BAJAS_ACTUALES = [];
+  let UBICACIONES_ACTUALES = [];
+  let CENTROS_ACTUALES = [];
+  let CUSTODIOS_ACTUALES = [];
+  const ESTADOS_DEFAULT = ['BUENO', 'REGULAR', 'MALO', 'OBSOLETO', 'CHATARRA', 'NO UBICADO', 'DAR DE BAJA'];
+  let ESTADOS_ACTUALES = ESTADOS_DEFAULT.slice();
 
   function construirIndicesMaestra() {
     MAP_ACTIVOS_EXACTO.clear();
@@ -973,7 +972,7 @@
       box.className = 'ficha-maestra';
       badge.className = 'ficha-badge fb-activo';
       badge.textContent = '🔍 Esperando lectura...';
-      desc.textContent = 'Escanea o escribe un código para ver sus datos de Xpertus al instante';
+      desc.textContent = 'Carga tu archivo Excel (.xlsx o .xlsb) en Exportar para consultar tus activos offline';
       grid.style.display = 'none';
       btnCopiar.style.display = 'none';
       return null;
@@ -1862,31 +1861,35 @@
     if (name === 'History') renderHistorial();
   }
 
-  window.addEventListener('online', () => {
-    document.getElementById('netStatus').textContent = '● 61,459 Bienes (Online)';
-  });
-  window.addEventListener('offline', () => {
-    document.getElementById('netStatus').textContent = '● 61,459 Bienes (Offline)';
-  });
+  function refrescarBadgeRed() {
+    const netEl = document.getElementById('netStatus');
+    const total = ACTIVOS_ACTUALES.length;
+    if (total === 0) {
+      netEl.textContent = '● 0 Bienes (Sin base)';
+    } else {
+      const modo = navigator.onLine ? 'Online' : 'Offline';
+      netEl.textContent = `● ${total.toLocaleString('es-EC')} Bienes (${modo})`;
+    }
+  }
+  window.addEventListener('online', refrescarBadgeRed);
+  window.addEventListener('offline', refrescarBadgeRed);
 
   // ==========================================
   // 8B. CARGAR / ACTUALIZAR EXCEL MAESTRO (.xlsx)
   // ==========================================
   function actualizarEstadoBaseUI(meta) {
     const infoEl = document.getElementById('infoBaseActual');
-    const netEl = document.getElementById('netStatus');
     const btnRest = document.getElementById('btnRestaurarBase');
     const total = ACTIVOS_ACTUALES.length.toLocaleString('es-EC');
 
-    if (meta && meta.updatedAt) {
-      infoEl.innerHTML = `Base activa: <b>Actualizada desde Excel</b> (${total} activos, ${BAJAS_ACTUALES.length.toLocaleString('es-EC')} bajas, ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones) · <small>${meta.updatedAt}</small>`;
-      netEl.textContent = `● ${total} Bienes Offline`;
+    if (meta && meta.updatedAt && ACTIVOS_ACTUALES.length > 0) {
+      infoEl.innerHTML = `Base activa: <b>${meta.fileName || 'Excel cargado'}</b> (${total} activos, ${BAJAS_ACTUALES.length.toLocaleString('es-EC')} bajas, ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones) · <small>${meta.updatedAt}</small>`;
       btnRest.style.display = 'inline-flex';
     } else {
-      infoEl.innerHTML = `Base activa: <b>Precargada v16</b> (${total} activos, ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones)`;
-      netEl.textContent = `● ${total} Bienes Offline`;
+      infoEl.innerHTML = `Base activa: <b>Sin base cargada (0 activos)</b>. Sube tu archivo <b>.xlsx</b> o <b>.xlsb</b>.`;
       btnRest.style.display = 'none';
     }
+    refrescarBadgeRed();
   }
 
   async function procesarExcelMaestro(evt) {
@@ -1900,12 +1903,12 @@
       const data = await file.arrayBuffer();
       const wb = XLSX.read(data, { type: 'array' });
 
-      let nuevosActivos = ACTIVOS_ACTUALES;
-      let nuevasBajas = BAJAS_ACTUALES;
-      let nuevasUbis = UBICACIONES_ACTUALES;
-      let nuevosCC = CENTROS_ACTUALES;
-      let nuevosCust = CUSTODIOS_ACTUALES;
-      let nuevosEst = ESTADOS_ACTUALES;
+      let nuevosActivos = [];
+      let nuevasBajas = [];
+      let nuevasUbis = [];
+      let nuevosCC = [];
+      let nuevosCust = [];
+      let nuevosEst = ESTADOS_DEFAULT.slice();
       let algoCargado = false;
 
       // 1) Base Xpertus 61K
@@ -2039,6 +2042,7 @@
         fileName: file.name
       };
 
+      await dbClear('meta_base');
       await dbPut('meta_base', { key: 'activos', value: nuevosActivos });
       await dbPut('meta_base', { key: 'bajas', value: nuevasBajas });
       await dbPut('meta_base', { key: 'ubicaciones', value: nuevasUbis });
@@ -2067,19 +2071,20 @@
     evt.target.value = '';
   }
 
-  async function restaurarBasePrecargada() {
+  async function vaciarBaseMaestra() {
     await dbClear('meta_base');
-    ACTIVOS_ACTUALES = (typeof BASE_ACTIVOS_61K !== 'undefined') ? BASE_ACTIVOS_61K : [];
-    BAJAS_ACTUALES = (typeof BASE_BAJAS_XPERTUS !== 'undefined') ? BASE_BAJAS_XPERTUS : [];
-    UBICACIONES_ACTUALES = (typeof CATALOGO_UBICACIONES !== 'undefined') ? CATALOGO_UBICACIONES : [];
-    CENTROS_ACTUALES = (typeof CATALOGO_CENTROS_COSTO !== 'undefined') ? CATALOGO_CENTROS_COSTO : [];
-    CUSTODIOS_ACTUALES = (typeof CATALOGO_CUSTODIOS !== 'undefined') ? CATALOGO_CUSTODIOS : [];
-    ESTADOS_ACTUALES = (typeof CATALOGO_ESTADOS_FISICOS !== 'undefined') ? CATALOGO_ESTADOS_FISICOS : [];
+    ACTIVOS_ACTUALES = [];
+    BAJAS_ACTUALES = [];
+    UBICACIONES_ACTUALES = [];
+    CENTROS_ACTUALES = [];
+    CUSTODIOS_ACTUALES = [];
+    ESTADOS_ACTUALES = ESTADOS_DEFAULT.slice();
     construirIndicesMaestra();
     poblarDatalists();
     actualizarEstadoBaseUI(null);
+    renderFichaMaestra('');
     document.getElementById('estadoCargaExcel').style.display = 'none';
-    showToast('Base precargada original restaurada', 'ok');
+    showToast('Base maestra vaciada (0 bienes)', 'ok');
   }
 
   (async function init() {
