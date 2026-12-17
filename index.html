@@ -1238,7 +1238,7 @@
       acUbiList.innerHTML = `<div class="ac-item" style="color:#64748b;">Sin coincidencias en catálogo (puedes dejar el texto manual)</div>`;
     } else {
       acUbiList.innerHTML = matches.map(u => {
-        const safe = u.replace(/\/g, '\\').replace(/'/g, "\'");
+        const safe = u.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         return `<div class="ac-item" onclick="seleccionarUbicacion('${safe}')"><span class="ac-name" style="font-size:0.82rem;">${u}</span></div>`;
       }).join('');
     }
