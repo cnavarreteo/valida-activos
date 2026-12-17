@@ -573,6 +573,13 @@
         </div>
         <div id="reader-container">
           <div id="reader" style="width:100%;"></div>
+          <div id="cam-zoom-controls" style="display:none; padding:10px 12px; background:#0f172a; color:#fff; align-items:center; gap:8px;">
+            <span style="font-size:0.78rem; font-weight:700; white-space:nowrap;">🔍 Zoom</span>
+            <button type="button" onclick="ajustarZoomCam(-0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">−</button>
+            <input type="range" id="rngCamZoom" min="1" max="5" step="0.1" value="1" oninput="aplicarZoomCam(this.value)" style="flex:1; accent-color:#38bdf8;" />
+            <button type="button" onclick="ajustarZoomCam(0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">+</button>
+            <span id="lblCamZoom" style="font-size:0.78rem; font-weight:700; min-width:36px; text-align:right;">1.0×</span>
+          </div>
         </div>
       </div>
 
@@ -605,9 +612,12 @@
       </div>
 
       <div class="field">
-        <label for="inpUbicacion">Ubicación Física Real (Buscar aula/oficina)</label>
-        <input type="text" id="inpUbicacion" list="dlUbicaciones" placeholder="Ej: QUITO/MATRIZ/BLOQUE C..." autocomplete="off" />
-        <datalist id="dlUbicaciones"></datalist>
+        <label for="inpUbicacion">Ubicación Física Real (Buscar por bloque, piso, aula u oficina)</label>
+        <div class="search-wrapper">
+          <input type="text" id="inpUbicacion" placeholder="Ej: bloque c aula, sistemas, matriz..." autocomplete="off" />
+          <button type="button" class="btn-clear-input" id="btnClearUbicacion" onclick="limpiarUbicacion()">✕</button>
+          <div class="autocomplete-list" id="acUbicaciones"></div>
+        </div>
       </div>
 
       <div class="field">
@@ -711,6 +721,28 @@
   <section id="viewExport" class="view-section">
     <div class="card">
       <div class="card-header">
+        <div class="card-title">🔄 Actualizar Base Maestra (.xlsx)</div>
+      </div>
+      <p style="font-size:0.82rem; color:#475569; margin-top:0; line-height:1.45;">
+        Carga tu archivo maestro <b>SISTEMA_ACTIVOS_UTE_INTEGRAL.xlsx</b> cada vez que tengas cambios en Xpertus, bajas o catálogos. Se guardará en este dispositivo para uso 100% offline.
+      </p>
+      <div id="infoBaseActual" style="font-size:0.78rem; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px; margin-bottom:10px; color:#334155;">
+        Base activa: <b>Precargada v16</b>
+      </div>
+      <input type="file" id="inpExcelMaestro" accept=".xlsx,.xls,.xlsm" style="display:none;" onchange="procesarExcelMaestro(event)" />
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-export" style="background:linear-gradient(135deg,#0284c7 0%,#1d4ed8 100%);" onclick="document.getElementById('inpExcelMaestro').click()">
+          📂 Cargar / Actualizar Excel Maestro (.xlsx)
+        </button>
+        <button type="button" class="btn btn-secondary" id="btnRestaurarBase" style="display:none; font-size:0.82rem;" onclick="restaurarBasePrecargada()">
+          ↩️ Restaurar Base Precargada Original
+        </button>
+      </div>
+      <div id="estadoCargaExcel" style="display:none; margin-top:8px; font-size:0.8rem; font-weight:600; color:#0f172a; padding:8px 10px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
         <div class="card-title">📤 Exportar para Excel UTE (v15)</div>
       </div>
       <p style="font-size:0.82rem; color:#475569; margin-top:0; line-height:1.45;">
@@ -812,8 +844,23 @@
     return s;
   }
 
+  let ACTIVOS_ACTUALES = (typeof BASE_ACTIVOS_61K !== 'undefined') ? BASE_ACTIVOS_61K : [];
+  let BAJAS_ACTUALES = (typeof BASE_BAJAS_XPERTUS !== 'undefined') ? BASE_BAJAS_XPERTUS : [];
+  let UBICACIONES_ACTUALES = (typeof CATALOGO_UBICACIONES !== 'undefined') ? CATALOGO_UBICACIONES : [];
+  let CENTROS_ACTUALES = (typeof CATALOGO_CENTROS_COSTO !== 'undefined') ? CATALOGO_CENTROS_COSTO : [];
+  let CUSTODIOS_ACTUALES = (typeof CATALOGO_CUSTODIOS !== 'undefined') ? CATALOGO_CUSTODIOS : [];
+  let ESTADOS_ACTUALES = (typeof CATALOGO_ESTADOS_FISICOS !== 'undefined') ? CATALOGO_ESTADOS_FISICOS : [];
+
   function construirIndicesMaestra() {
-    if (typeof BASE_ACTIVOS_61K !== 'undefined') {
+    MAP_ACTIVOS_EXACTO.clear();
+    MAP_ACTIVOS_SIN_CEROS.clear();
+    MAP_SERIES.clear();
+    MAP_COD_ANTERIOR.clear();
+    MAP_BAJAS_EXACTO.clear();
+    MAP_BAJAS_SIN_CEROS.clear();
+
+    if (ACTIVOS_ACTUALES && ACTIVOS_ACTUALES.length) {
+      const BASE_ACTIVOS_61K = ACTIVOS_ACTUALES;
       for (let i = 0; i < BASE_ACTIVOS_61K.length; i++) {
         const a = BASE_ACTIVOS_61K[i];
         const cod = (a[0] || '').toUpperCase();
@@ -835,7 +882,8 @@
       }
     }
 
-    if (typeof BASE_BAJAS_XPERTUS !== 'undefined') {
+    if (BAJAS_ACTUALES && BAJAS_ACTUALES.length) {
+      const BASE_BAJAS_XPERTUS = BAJAS_ACTUALES;
       for (let i = 0; i < BASE_BAJAS_XPERTUS.length; i++) {
         const b = BASE_BAJAS_XPERTUS[i];
         const cod = (b[0] || '').toUpperCase();
@@ -976,7 +1024,7 @@
     const r = ultimoHallazgoMaestra;
     if (r.ubicacion) document.getElementById('inpUbicacion').value = r.ubicacion;
     if (r.centroCosto) {
-      const ccMatch = CATALOGO_CENTROS_COSTO.find(c => c.startsWith(r.centroCosto));
+      const ccMatch = CENTROS_ACTUALES.find(c => c.startsWith(r.centroCosto));
       document.getElementById('inpCentroCosto').value = ccMatch || r.centroCosto;
     }
     if (r.idCustodio && r.custodio) {
@@ -992,7 +1040,7 @@
   // 2. BASE DE DATOS INDEXEDDB + ESTADO
   // ==========================================
   const DB_NAME = 'UTE_Activos_Campo_DB_v16';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   let db = null;
   let registros = [];
   let customCustodios = [];
@@ -1014,6 +1062,9 @@
         if (!d.objectStoreNames.contains('custom_custodios')) {
           d.createObjectStore('custom_custodios', { keyPath: 'id' });
         }
+        if (!d.objectStoreNames.contains('meta_base')) {
+          d.createObjectStore('meta_base', { keyPath: 'key' });
+        }
       };
       req.onsuccess = (e) => { db = e.target.result; resolve(db); };
       req.onerror = (e) => reject(e.target.error);
@@ -1025,6 +1076,15 @@
       const tx = db.transaction(storeName, 'readonly');
       const req = tx.objectStore(storeName).getAll();
       req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbGet(storeName, key) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readonly');
+      const req = tx.objectStore(storeName).get(key);
+      req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => reject(req.error);
     });
   }
@@ -1078,20 +1138,18 @@
   }
 
   function poblarDatalists() {
-    const dlUbi = document.getElementById('dlUbicaciones');
-    dlUbi.innerHTML = CATALOGO_UBICACIONES.map(u => `<option value="${u.replace(/"/g, '&quot;')}">`).join('');
-
     const dlCC = document.getElementById('dlCentros');
-    dlCC.innerHTML = CATALOGO_CENTROS_COSTO.map(c => `<option value="${c.replace(/"/g, '&quot;')}">`).join('');
+    dlCC.innerHTML = CENTROS_ACTUALES.map(c => `<option value="${c.replace(/"/g, '&quot;')}">`).join('');
 
     const selEst = document.getElementById('selEstado');
-    selEst.innerHTML = CATALOGO_ESTADOS_FISICOS.map(e => `<option value="${e}">${e}</option>`).join('');
-    selEst.value = 'BUENO';
+    const prevEst = selEst.value;
+    selEst.innerHTML = ESTADOS_ACTUALES.map(e => `<option value="${e}">${e}</option>`).join('');
+    selEst.value = (prevEst && ESTADOS_ACTUALES.includes(prevEst)) ? prevEst : 'BUENO';
   }
 
   function getTodosCustodios() {
     const map = new Map();
-    for (const c of CATALOGO_CUSTODIOS) {
+    for (const c of CUSTODIOS_ACTUALES) {
       map.set(c.id, { id: c.id, n: c.n, nuevo: false });
     }
     for (const c of customCustodios) {
@@ -1148,9 +1206,66 @@
     acList.style.display = 'block';
   });
 
+  const inpUbi = document.getElementById('inpUbicacion');
+  const acUbiList = document.getElementById('acUbicaciones');
+  const btnClearUbi = document.getElementById('btnClearUbicacion');
+
+  inpUbi.addEventListener('input', () => {
+    const qRaw = inpUbi.value;
+    btnClearUbi.style.display = qRaw.length > 0 ? 'flex' : 'none';
+    const q = normalizarTexto(qRaw);
+    if (q.length < 2) {
+      acUbiList.style.display = 'none';
+      return;
+    }
+
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const matches = [];
+    for (let i = 0; i < UBICACIONES_ACTUALES.length; i++) {
+      const u = UBICACIONES_ACTUALES[i];
+      const hay = normalizarTexto(u);
+      let ok = true;
+      for (let t = 0; t < tokens.length; t++) {
+        if (!hay.includes(tokens[t])) { ok = false; break; }
+      }
+      if (ok) {
+        matches.push(u);
+        if (matches.length >= 30) break;
+      }
+    }
+
+    if (matches.length === 0) {
+      acUbiList.innerHTML = `<div class="ac-item" style="color:#64748b;">Sin coincidencias en catálogo (puedes dejar el texto manual)</div>`;
+    } else {
+      acUbiList.innerHTML = matches.map(u => {
+        const safe = u.replace(/\/g, '\\').replace(/'/g, "\'");
+        return `<div class="ac-item" onclick="seleccionarUbicacion('${safe}')"><span class="ac-name" style="font-size:0.82rem;">${u}</span></div>`;
+      }).join('');
+    }
+    acUbiList.style.display = 'block';
+  });
+
+  function seleccionarUbicacion(val) {
+    inpUbi.value = val;
+    btnClearUbi.style.display = val ? 'flex' : 'none';
+    acUbiList.style.display = 'none';
+    actualizarContadores(false);
+    guardarLotePreferencias();
+  }
+
+  function limpiarUbicacion() {
+    inpUbi.value = '';
+    btnClearUbi.style.display = 'none';
+    acUbiList.style.display = 'none';
+    actualizarContadores(false);
+    guardarLotePreferencias();
+    inpUbi.focus();
+  }
+
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.search-wrapper')) {
       acList.style.display = 'none';
+      acUbiList.style.display = 'none';
     }
   });
 
@@ -1462,8 +1577,61 @@
   // ==========================================
   // 6. ESCÁNER CÁMARA HTML5-QRCODE
   // ==========================================
+  let camZoomMin = 1;
+  let camZoomMax = 5;
+  let camZoomStep = 0.1;
+  let camZoomCurrent = 1;
+
+  function inicializarZoomCam() {
+    const zoomBox = document.getElementById('cam-zoom-controls');
+    const rng = document.getElementById('rngCamZoom');
+    const lbl = document.getElementById('lblCamZoom');
+    try {
+      const video = document.querySelector('#reader video');
+      const stream = video && video.srcObject;
+      const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+      if (track && typeof track.getCapabilities === 'function') {
+        const caps = track.getCapabilities();
+        if (caps.zoom) {
+          camZoomMin = caps.zoom.min || 1;
+          camZoomMax = caps.zoom.max || 5;
+          camZoomStep = caps.zoom.step || 0.1;
+          camZoomCurrent = camZoomMin;
+          rng.min = camZoomMin;
+          rng.max = camZoomMax;
+          rng.step = camZoomStep;
+          rng.value = camZoomCurrent;
+          lbl.textContent = Number(camZoomCurrent).toFixed(1) + '×';
+          zoomBox.style.display = 'flex';
+          return;
+        }
+      }
+    } catch (e) {}
+    zoomBox.style.display = 'none';
+  }
+
+  async function aplicarZoomCam(val) {
+    const v = Math.min(camZoomMax, Math.max(camZoomMin, parseFloat(val) || 1));
+    camZoomCurrent = v;
+    document.getElementById('rngCamZoom').value = v;
+    document.getElementById('lblCamZoom').textContent = v.toFixed(1) + '×';
+    try {
+      const video = document.querySelector('#reader video');
+      const stream = video && video.srcObject;
+      const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+      if (track && typeof track.applyConstraints === 'function') {
+        await track.applyConstraints({ advanced: [{ zoom: v }] });
+      }
+    } catch (e) {}
+  }
+
+  function ajustarZoomCam(delta) {
+    aplicarZoomCam(camZoomCurrent + delta);
+  }
+
   async function toggleCamera() {
     const container = document.getElementById('reader-container');
+    const zoomBox = document.getElementById('cam-zoom-controls');
     const btn = document.getElementById('btnToggleCam');
 
     if (camActive && html5QrCode) {
@@ -1472,6 +1640,7 @@
         html5QrCode.clear();
       } catch (e) {}
       camActive = false;
+      zoomBox.style.display = 'none';
       container.style.display = 'none';
       btn.textContent = '📷 Cámara';
       return;
@@ -1505,7 +1674,9 @@
         () => {}
       );
       camActive = true;
+      setTimeout(inicializarZoomCam, 400);
     } catch (err) {
+      zoomBox.style.display = 'none';
       container.style.display = 'none';
       btn.textContent = '📷 Cámara';
       showToast('No se pudo abrir la cámara. Verifica permisos HTTPS/localhost.', 'err');
@@ -1698,13 +1869,250 @@
     document.getElementById('netStatus').textContent = '● 61,459 Bienes (Offline)';
   });
 
-  (async function init() {
+  // ==========================================
+  // 8B. CARGAR / ACTUALIZAR EXCEL MAESTRO (.xlsx)
+  // ==========================================
+  function actualizarEstadoBaseUI(meta) {
+    const infoEl = document.getElementById('infoBaseActual');
+    const netEl = document.getElementById('netStatus');
+    const btnRest = document.getElementById('btnRestaurarBase');
+    const total = ACTIVOS_ACTUALES.length.toLocaleString('es-EC');
+
+    if (meta && meta.updatedAt) {
+      infoEl.innerHTML = `Base activa: <b>Actualizada desde Excel</b> (${total} activos, ${BAJAS_ACTUALES.length.toLocaleString('es-EC')} bajas, ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones) · <small>${meta.updatedAt}</small>`;
+      netEl.textContent = `● ${total} Bienes Offline`;
+      btnRest.style.display = 'inline-flex';
+    } else {
+      infoEl.innerHTML = `Base activa: <b>Precargada v16</b> (${total} activos, ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones)`;
+      netEl.textContent = `● ${total} Bienes Offline`;
+      btnRest.style.display = 'none';
+    }
+  }
+
+  async function procesarExcelMaestro(evt) {
+    const file = evt.target.files && evt.target.files[0];
+    if (!file) return;
+    const statusEl = document.getElementById('estadoCargaExcel');
+    statusEl.style.display = 'block';
+    statusEl.textContent = '⏳ Leyendo archivo Excel maestro, por favor espera...';
+
+    try {
+      const data = await file.arrayBuffer();
+      const wb = XLSX.read(data, { type: 'array' });
+
+      let nuevosActivos = ACTIVOS_ACTUALES;
+      let nuevasBajas = BAJAS_ACTUALES;
+      let nuevasUbis = UBICACIONES_ACTUALES;
+      let nuevosCC = CENTROS_ACTUALES;
+      let nuevosCust = CUSTODIOS_ACTUALES;
+      let nuevosEst = ESTADOS_ACTUALES;
+      let algoCargado = false;
+
+      // 1) Base Xpertus 61K
+      const sheetBaseName = wb.SheetNames.find(n => n.toUpperCase().includes('BASE_XPERTUS') || n.toUpperCase().includes('6_BASE'));
+      if (sheetBaseName) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetBaseName], { header: 1, defval: '' });
+        if (rows.length > 1) {
+          const hdr = rows[0].map(h => normalizarTexto(h));
+          const idx = (names) => hdr.findIndex(h => names.some(nm => h === nm || h.includes(nm)));
+          const iCod = idx(['CODIGO']);
+          const iDesc = idx(['DESCRIPCION']);
+          const iMar = idx(['MARCA']);
+          const iMod = idx(['MODELO']);
+          const iSer = idx(['SERIE']);
+          const iIdC = idx(['ID.CUSTODIO', 'ID_CUSTODIO', 'ID CUSTODIO']);
+          const iCus = hdr.findIndex(h => h === 'CUSTODIO' || (h.includes('CUSTODIO') && !h.includes('ID')));
+          const iCC = idx(['CENTRO DE COSTOS', 'CENTRO_COSTOS']);
+          const iUbi = idx(['UBICACION FISICA', 'UBICACION_FISICA']);
+          const iEst = idx(['ESTADO']);
+          const iAnt = idx(['COD. ANTERIOR', 'COD ANTERIOR', 'ANTERIOR']);
+
+          const arr = [];
+          for (let r = 1; r < rows.length; r++) {
+            const row = rows[r];
+            const cod = (iCod >= 0 ? String(row[iCod] || '').trim() : '');
+            if (!cod) continue;
+            arr.push([
+              cod,
+              iDesc >= 0 ? String(row[iDesc] || '').trim() : '',
+              iMar >= 0 ? String(row[iMar] || '').trim() : '',
+              iMod >= 0 ? String(row[iMod] || '').trim() : '',
+              iSer >= 0 ? String(row[iSer] || '').trim() : '',
+              iIdC >= 0 ? String(row[iIdC] || '').trim() : '',
+              iCus >= 0 ? String(row[iCus] || '').trim() : '',
+              iCC >= 0 ? String(row[iCC] || '').trim() : '',
+              iUbi >= 0 ? String(row[iUbi] || '').trim() : '',
+              iEst >= 0 ? String(row[iEst] || '').trim() : '',
+              iAnt >= 0 ? String(row[iAnt] || '').trim() : ''
+            ]);
+          }
+          if (arr.length > 0) {
+            nuevosActivos = arr;
+            algoCargado = true;
+          }
+        }
+      }
+
+      // 2) Bajas
+      const sheetBajasName = wb.SheetNames.find(n => n.toUpperCase().includes('BAJAS'));
+      if (sheetBajasName) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetBajasName], { header: 1, defval: '' });
+        if (rows.length > 2) {
+          let hdrRow = 0;
+          for (let i = 0; i < Math.min(5, rows.length); i++) {
+            if (rows[i].some(c => normalizarTexto(c) === 'CODIGO')) { hdrRow = i; break; }
+          }
+          const hdr = rows[hdrRow].map(h => normalizarTexto(h));
+          const idx = (names) => hdr.findIndex(h => names.some(nm => h === nm || h.includes(nm)));
+          const iCod = idx(['CODIGO']);
+          const iDesc = idx(['DESCRIPCION']);
+          const iMar = idx(['MARCA']);
+          const iMod = idx(['MODELO']);
+          const iEst = idx(['ESTADO']);
+          const iTipo = idx(['TIPO']);
+          const iCC = idx(['CENTRO DE COSTOS', 'CENTRO']);
+          const iSer = idx(['SERIE']);
+          const arrB = [];
+          for (let r = hdrRow + 1; r < rows.length; r++) {
+            const row = rows[r];
+            const cod = (iCod >= 0 ? String(row[iCod] || '').trim() : '');
+            if (!cod) continue;
+            arrB.push([
+              cod,
+              iDesc >= 0 ? String(row[iDesc] || '').trim() : '',
+              iMar >= 0 ? String(row[iMar] || '').trim() : '',
+              iMod >= 0 ? String(row[iMod] || '').trim() : '',
+              iEst >= 0 ? String(row[iEst] || '').trim() : 'BAJA',
+              iTipo >= 0 ? String(row[iTipo] || '').trim() : '',
+              iCC >= 0 ? String(row[iCC] || '').trim() : '',
+              iSer >= 0 ? String(row[iSer] || '').trim() : ''
+            ]);
+          }
+          if (arrB.length > 0) {
+            nuevasBajas = arrB;
+            algoCargado = true;
+          }
+        }
+      }
+
+      // 3) Catálogos
+      const sheetCatName = wb.SheetNames.find(n => n.toUpperCase().includes('CATALOGOS') || n.toUpperCase().includes('7_CAT'));
+      if (sheetCatName) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetCatName], { header: 1, defval: '' });
+        if (rows.length > 1) {
+          const hdr = rows[0].map(h => normalizarTexto(h));
+          const iUbi = hdr.findIndex(h => h.includes('UBICACION'));
+          const iCC = hdr.findIndex(h => h.includes('CENTRO DE COSTOS'));
+          const iEst = hdr.findIndex(h => h.includes('ESTADO FISICO'));
+          const iIdC = hdr.findIndex(h => h.includes('ID_CUSTODIO'));
+          const iNomC = hdr.findIndex(h => h.includes('NOMBRE_CUSTODIO'));
+
+          const uSet = new Set(), ccSet = new Set(), eSet = new Set();
+          const cMap = new Map();
+          for (let r = 1; r < rows.length; r++) {
+            const row = rows[r];
+            if (iUbi >= 0 && String(row[iUbi] || '').trim()) uSet.add(String(row[iUbi]).trim());
+            if (iCC >= 0 && String(row[iCC] || '').trim()) ccSet.add(String(row[iCC]).trim());
+            if (iEst >= 0 && String(row[iEst] || '').trim()) eSet.add(String(row[iEst]).trim());
+            if (iIdC >= 0 && iNomC >= 0) {
+              const cid = String(row[iIdC] || '').trim();
+              const cname = String(row[iNomC] || '').trim().toUpperCase();
+              if (cid && cname) cMap.set(cid, cname);
+            }
+          }
+          if (uSet.size > 0) { nuevasUbis = Array.from(uSet); algoCargado = true; }
+          if (ccSet.size > 0) { nuevosCC = Array.from(ccSet); algoCargado = true; }
+          if (eSet.size > 0) { nuevosEst = Array.from(eSet); algoCargado = true; }
+          if (cMap.size > 0) { nuevosCust = Array.from(cMap.entries()).map(([id, n]) => ({ id, n })); algoCargado = true; }
+        }
+      }
+
+      if (!algoCargado) {
+        statusEl.textContent = '⚠️ No se encontraron las hojas esperadas (6_BASE_XPERTUS_61K, 5_BAJAS_Y_CHATARRA o 7_CATALOGOS).';
+        showToast('Revisa el formato del Excel maestro', 'warn');
+        evt.target.value = '';
+        return;
+      }
+
+      const meta = {
+        updatedAt: new Date().toLocaleString('es-EC'),
+        fileName: file.name
+      };
+
+      await dbPut('meta_base', { key: 'activos', value: nuevosActivos });
+      await dbPut('meta_base', { key: 'bajas', value: nuevasBajas });
+      await dbPut('meta_base', { key: 'ubicaciones', value: nuevasUbis });
+      await dbPut('meta_base', { key: 'centros', value: nuevosCC });
+      await dbPut('meta_base', { key: 'custodios', value: nuevosCust });
+      await dbPut('meta_base', { key: 'estados', value: nuevosEst });
+      await dbPut('meta_base', { key: 'meta', value: meta });
+
+      ACTIVOS_ACTUALES = nuevosActivos;
+      BAJAS_ACTUALES = nuevasBajas;
+      UBICACIONES_ACTUALES = nuevasUbis;
+      CENTROS_ACTUALES = nuevosCC;
+      CUSTODIOS_ACTUALES = nuevosCust;
+      ESTADOS_ACTUALES = nuevosEst;
+
+      construirIndicesMaestra();
+      poblarDatalists();
+      actualizarEstadoBaseUI(meta);
+
+      statusEl.textContent = `✅ ¡Actualizado! ${ACTIVOS_ACTUALES.length.toLocaleString('es-EC')} activos, ${BAJAS_ACTUALES.length.toLocaleString('es-EC')} bajas y ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones cargadas.`;
+      showToast('Base maestra actualizada offline', 'ok');
+    } catch (err) {
+      statusEl.textContent = '❌ Error al leer el archivo Excel: ' + (err.message || err);
+      showToast('Error al leer Excel', 'err');
+    }
+    evt.target.value = '';
+  }
+
+  async function restaurarBasePrecargada() {
+    await dbClear('meta_base');
+    ACTIVOS_ACTUALES = (typeof BASE_ACTIVOS_61K !== 'undefined') ? BASE_ACTIVOS_61K : [];
+    BAJAS_ACTUALES = (typeof BASE_BAJAS_XPERTUS !== 'undefined') ? BASE_BAJAS_XPERTUS : [];
+    UBICACIONES_ACTUALES = (typeof CATALOGO_UBICACIONES !== 'undefined') ? CATALOGO_UBICACIONES : [];
+    CENTROS_ACTUALES = (typeof CATALOGO_CENTROS_COSTO !== 'undefined') ? CATALOGO_CENTROS_COSTO : [];
+    CUSTODIOS_ACTUALES = (typeof CATALOGO_CUSTODIOS !== 'undefined') ? CATALOGO_CUSTODIOS : [];
+    ESTADOS_ACTUALES = (typeof CATALOGO_ESTADOS_FISICOS !== 'undefined') ? CATALOGO_ESTADOS_FISICOS : [];
     construirIndicesMaestra();
+    poblarDatalists();
+    actualizarEstadoBaseUI(null);
+    document.getElementById('estadoCargaExcel').style.display = 'none';
+    showToast('Base precargada original restaurada', 'ok');
+  }
+
+  (async function init() {
     await openDB();
+    try {
+      const savedMeta = await dbGet('meta_base', 'meta');
+      if (savedMeta && savedMeta.value) {
+        const sAct = await dbGet('meta_base', 'activos');
+        const sBaj = await dbGet('meta_base', 'bajas');
+        const sUbi = await dbGet('meta_base', 'ubicaciones');
+        const sCC  = await dbGet('meta_base', 'centros');
+        const sCus = await dbGet('meta_base', 'custodios');
+        const sEst = await dbGet('meta_base', 'estados');
+        if (sAct && sAct.value) ACTIVOS_ACTUALES = sAct.value;
+        if (sBaj && sBaj.value) BAJAS_ACTUALES = sBaj.value;
+        if (sUbi && sUbi.value) UBICACIONES_ACTUALES = sUbi.value;
+        if (sCC  && sCC.value)  CENTROS_ACTUALES = sCC.value;
+        if (sCus && sCus.value) CUSTODIOS_ACTUALES = sCus.value;
+        if (sEst && sEst.value) ESTADOS_ACTUALES = sEst.value;
+        actualizarEstadoBaseUI(savedMeta.value);
+      } else {
+        actualizarEstadoBaseUI(null);
+      }
+    } catch (e) {
+      actualizarEstadoBaseUI(null);
+    }
+
+    construirIndicesMaestra();
     registros = await dbGetAll('registros');
     customCustodios = await dbGetAll('custom_custodios');
     poblarDatalists();
     cargarLotePreferencias();
+    if (inpUbi.value) btnClearUbi.style.display = 'flex';
     actualizarContadores();
 
     if ('serviceWorker' in navigator) {
