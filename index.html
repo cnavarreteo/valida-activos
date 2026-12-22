@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1e3a8a" />
-  <title>Activos UTE · Campo (v16.5 Limpia)</title>
+  <title>Activos UTE · Campo (v16.6 con Progreso)</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -737,6 +737,12 @@
         </button>
       </div>
       <div id="estadoCargaExcel" style="display:none; margin-top:8px; font-size:0.8rem; font-weight:600; color:#0f172a; padding:8px 10px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe;"></div>
+      <div id="wrapProgresoExcel" style="display:none; margin-top:6px;">
+        <div style="width:100%; height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+          <div id="barProgresoExcel" style="width:0%; height:100%; background:linear-gradient(90deg,#0284c7,#059669); transition:width 0.25s ease;"></div>
+        </div>
+        <div id="txtPctExcel" style="font-size:0.72rem; font-weight:700; color:#475569; text-align:right; margin-top:2px;">0%</div>
+      </div>
     </div>
 
     <div class="card">
@@ -1503,7 +1509,6 @@
         osc.start();
         osc.stop(audioCtxGlobal.currentTime + 0.13);
       } else {
-        // Doble tono grave para duplicado / código anterior repetido / error / fuera de base
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(340, audioCtxGlobal.currentTime);
         osc.frequency.setValueAtTime(240, audioCtxGlobal.currentTime + 0.14);
@@ -1545,7 +1550,6 @@
     const codLeidoNorm = stripLeadingZeros(codigo);
     const codOficialNorm = hallazgo ? stripLeadingZeros(hallazgo.codigoOficial) : '';
 
-    // Busca si ya se guardó ese mismo código O el mismo activo oficial (por código nuevo/anterior/serie)
     const registroPrevio = registros.find(r => {
       const rCodNorm = stripLeadingZeros(r.codigo);
       const rOfiNorm = (r.codigoOficial && r.codigoOficial !== 'NO ENCONTRADO')
@@ -1712,10 +1716,8 @@
           const codeClean = decodedText.trim();
           const now = Date.now();
 
-          // Ignorar el mismo código recién procesado durante 2.2 segundos
           if (codeClean === lastScannedCode && (now - lastScanTime) < 2200) return;
 
-          // Filtro anti-error de lectura: exigir 2 lecturas idénticas seguidas en < 900 ms
           if (!window._scanConfirm) window._scanConfirm = { code: '', time: 0 };
           if (window._scanConfirm.code !== codeClean || (now - window._scanConfirm.time) > 900) {
             window._scanConfirm = { code: codeClean, time: now };
@@ -1731,7 +1733,6 @@
 
           if (document.getElementById('chkAutoSave').checked) {
             if (!hallazgo) {
-              // Freno de seguridad: NO auto-guarda lecturas fallidas ni códigos fuera de base
               beepFeedback('err');
               showToast(`⛔ No en Base 61K (${codeClean}). Verifica o guarda manual.`, 'err');
               return;
@@ -1947,7 +1948,7 @@
   window.addEventListener('offline', refrescarBadgeRed);
 
   // ==========================================
-  // 8B. CARGAR / ACTUALIZAR EXCEL MAESTRO (.xlsx)
+  // 8B. CARGAR / ACTUALIZAR EXCEL MAESTRO (.xlsx / .xlsb) CON PROGRESO
   // ==========================================
   function actualizarEstadoBaseUI(meta) {
     const infoEl = document.getElementById('infoBaseActual');
@@ -1964,28 +1965,44 @@
     refrescarBadgeRed();
   }
 
+  async function setProgresoExcel(pct, texto) {
+    const statusEl = document.getElementById('estadoCargaExcel');
+    const wrap = document.getElementById('wrapProgresoExcel');
+    const bar = document.getElementById('barProgresoExcel');
+    const txtPct = document.getElementById('txtPctExcel');
+
+    statusEl.style.display = 'block';
+    wrap.style.display = 'block';
+    statusEl.textContent = texto;
+    bar.style.width = `${pct}%`;
+    txtPct.textContent = `${pct}%`;
+
+    // Da un respiro al navegador para pintar la barra antes del siguiente paso pesado
+    await new Promise(r => setTimeout(r, 40));
+  }
+
   async function procesarExcelMaestro(evt) {
     const file = evt.target.files && evt.target.files[0];
     if (!file) return;
-    const statusEl = document.getElementById('estadoCargaExcel');
-    statusEl.style.display = 'block';
-    statusEl.textContent = '⏳ Leyendo archivo Excel maestro, por favor espera...';
 
     try {
-     // Permite que el navegador pinte el mensaje "⏳ Leyendo..." antes de procesar
-await new Promise(r => setTimeout(r, 50));
+      const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+      await setProgresoExcel(10, `⏳ Abriendo "${file.name}" (${sizeMB} MB)...`);
 
-const data = await file.arrayBuffer();
-const wb = XLSX.read(data, {
-  type: 'array',
-  dense: true,          // Ahorra mucha RAM en archivos de 61K filas
-  cellFormula: false,   // Ignora fórmulas (solo necesitas valores)
-  cellHTML: false,      // Ignora HTML interno
-  cellStyles: false,    // Ignora colores y bordes
-  cellText: false,      // No genera texto formateado extra
-  bookProps: false,     // Ignora metadatos del libro
-  WTF: false
-});
+      const data = await file.arrayBuffer();
+      await setProgresoExcel(30, '⏳ Descomprimiendo Excel (puede tardar unos segundos en .xlsb)...');
+
+      const wb = XLSX.read(data, {
+        type: 'array',
+        dense: true,          // Ahorra mucha RAM en archivos de 61K filas
+        cellFormula: false,   // Ignora fórmulas
+        cellHTML: false,
+        cellStyles: false,    // Ignora colores/bordes
+        cellText: false,
+        bookProps: false
+      });
+
+      await setProgresoExcel(55, `⏳ Hojas detectadas (${wb.SheetNames.length}). Procesando activos...`);
 
       let nuevosActivos = [];
       let nuevasBajas = [];
@@ -2040,6 +2057,8 @@ const wb = XLSX.read(data, {
         }
       }
 
+      await setProgresoExcel(70, `⏳ Procesando bajas (${nuevosActivos.length.toLocaleString('es-EC')} activos leídos)...`);
+
       // 2) Bajas
       const sheetBajasName = wb.SheetNames.find(n => n.toUpperCase().includes('BAJAS'));
       if (sheetBajasName) {
@@ -2082,6 +2101,8 @@ const wb = XLSX.read(data, {
         }
       }
 
+      await setProgresoExcel(82, '⏳ Procesando catálogos de ubicaciones y custodios...');
+
       // 3) Catálogos
       const sheetCatName = wb.SheetNames.find(n => n.toUpperCase().includes('CATALOGOS') || n.toUpperCase().includes('7_CAT'));
       if (sheetCatName) {
@@ -2115,11 +2136,13 @@ const wb = XLSX.read(data, {
       }
 
       if (!algoCargado) {
-        statusEl.textContent = '⚠️ No se encontraron las hojas esperadas (6_BASE_XPERTUS_61K, 5_BAJAS_Y_CHATARRA o 7_CATALOGOS).';
+        await setProgresoExcel(0, '⚠️ No se encontraron las hojas esperadas (6_BASE_XPERTUS_61K, 5_BAJAS_Y_CHATARRA o 7_CATALOGOS).');
         showToast('Revisa el formato del Excel maestro', 'warn');
         evt.target.value = '';
         return;
       }
+
+      await setProgresoExcel(92, '⏳ Guardando base en almacenamiento offline del teléfono...');
 
       const meta = {
         updatedAt: new Date().toLocaleString('es-EC'),
@@ -2146,10 +2169,10 @@ const wb = XLSX.read(data, {
       poblarDatalists();
       actualizarEstadoBaseUI(meta);
 
-      statusEl.textContent = `✅ ¡Actualizado! ${ACTIVOS_ACTUALES.length.toLocaleString('es-EC')} activos, ${BAJAS_ACTUALES.length.toLocaleString('es-EC')} bajas y ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones cargadas.`;
+      await setProgresoExcel(100, `✅ ¡Actualizado! ${ACTIVOS_ACTUALES.length.toLocaleString('es-EC')} activos, ${BAJAS_ACTUALES.length.toLocaleString('es-EC')} bajas y ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones.`);
       showToast('Base maestra actualizada offline', 'ok');
     } catch (err) {
-      statusEl.textContent = '❌ Error al leer el archivo Excel: ' + (err.message || err);
+      await setProgresoExcel(0, '❌ Error al leer el archivo Excel: ' + (err.message || err));
       showToast('Error al leer Excel', 'err');
     }
     evt.target.value = '';
@@ -2168,6 +2191,7 @@ const wb = XLSX.read(data, {
     actualizarEstadoBaseUI(null);
     renderFichaMaestra('');
     document.getElementById('estadoCargaExcel').style.display = 'none';
+    document.getElementById('wrapProgresoExcel').style.display = 'none';
     showToast('Base maestra vaciada (0 bienes)', 'ok');
   }
 
