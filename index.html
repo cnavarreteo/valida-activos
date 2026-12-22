@@ -1451,6 +1451,7 @@
   inpCodigoEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      desbloquearAudio();
       const hallazgo = renderFichaMaestra(inpCodigoEl.value);
       if (document.getElementById('chkAutoSave').checked) {
         guardarRegistro();
@@ -1465,21 +1466,46 @@
     }
   });
 
+  let audioCtxGlobal = null;
+  function desbloquearAudio() {
+    try {
+      if (!audioCtxGlobal) {
+        audioCtxGlobal = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtxGlobal.state === 'suspended') {
+        audioCtxGlobal.resume();
+      }
+    } catch (e) {}
+  }
+
   function beepFeedback(tipo = 'ok') {
     try {
       if (navigator.vibrate) {
-        navigator.vibrate(tipo === 'ok' ? [60] : [120, 60, 120]);
+        navigator.vibrate(tipo === 'ok' ? [80] : [140, 70, 140]);
       }
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = tipo === 'ok' ? 880 : (tipo === 'warn' ? 520 : 260);
-      gain.gain.value = 0.12;
+      desbloquearAudio();
+      if (!audioCtxGlobal) return;
+
+      const osc = audioCtxGlobal.createOscillator();
+      const gain = audioCtxGlobal.createGain();
       osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      setTimeout(() => { osc.stop(); ctx.close(); }, tipo === 'ok' ? 110 : 240);
+      gain.connect(audioCtxGlobal.destination);
+
+      if (tipo === 'ok') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1100, audioCtxGlobal.currentTime);
+        gain.gain.setValueAtTime(0.28, audioCtxGlobal.currentTime);
+        osc.start();
+        osc.stop(audioCtxGlobal.currentTime + 0.13);
+      } else {
+        // Doble tono grave para duplicado / código anterior repetido / error
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(340, audioCtxGlobal.currentTime);
+        osc.frequency.setValueAtTime(240, audioCtxGlobal.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.25, audioCtxGlobal.currentTime);
+        osc.start();
+        osc.stop(audioCtxGlobal.currentTime + 0.28);
+      }
     } catch (e) {}
   }
 
@@ -1488,10 +1514,11 @@
     t.textContent = msg;
     t.className = 'show ' + tipo;
     clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => { t.className = ''; }, 2800);
+    window._toastTimer = setTimeout(() => { t.className = ''; }, 3000);
   }
 
   async function guardarRegistro() {
+    desbloquearAudio();
     const codigo = inpCodigoEl.value.trim();
     const ubicacion = document.getElementById('inpUbicacion').value.trim();
     const centroCosto = document.getElementById('inpCentroCosto').value.trim();
@@ -1510,7 +1537,31 @@
     }
 
     const hallazgo = buscarEnBaseMaestra(codigo);
-    const yaExiste = registros.some(r => normalizarTexto(r.codigo) === normalizarTexto(codigo));
+    const codLeidoNorm = stripLeadingZeros(codigo);
+    const codOficialNorm = hallazgo ? stripLeadingZeros(hallazgo.codigoOficial) : '';
+
+    // Busca si ya se guardó ese mismo código O el mismo activo oficial (por código nuevo/anterior/serie)
+    const registroPrevio = registros.find(r => {
+      const rCodNorm = stripLeadingZeros(r.codigo);
+      const rOfiNorm = (r.codigoOficial && r.codigoOficial !== 'NO ENCONTRADO')
+        ? stripLeadingZeros(r.codigoOficial)
+        : '';
+      if (rCodNorm === codLeidoNorm) return true;
+      if (codOficialNorm && (rOfiNorm === codOficialNorm || rCodNorm === codOficialNorm)) return true;
+      return false;
+    });
+
+    if (registroPrevio) {
+      beepFeedback('err');
+      const esPorAnterior = hallazgo && hallazgo.tipoCoincidencia === '2. COD. ANTERIOR';
+      const msg = esPorAnterior
+        ? `⛔ Código anterior (${codigo}) ya se registró con el nuevo: ${registroPrevio.codigoOficial}`
+        : `⛔ Ya registrado: ${registroPrevio.codigoOficial !== 'NO ENCONTRADO' ? registroPrevio.codigoOficial : registroPrevio.codigo}`;
+      showToast(msg, 'err');
+      inpCodigoEl.value = '';
+      if (!camActive) inpCodigoEl.focus();
+      return;
+    }
 
     const custodioSeleccion = (idCustodio && nombreCustodio)
       ? `${idCustodio} - ${nombreCustodio}`
@@ -1558,9 +1609,7 @@
     actualizarContadores(true);
     beepFeedback('ok');
 
-    if (yaExiste) {
-      showToast(`⚠️ Guardado (#${registros.length}) - Repetido: ${codigo}`, 'warn');
-    } else if (hallazgo && hallazgo.tipo === 'BAJA') {
+    if (hallazgo && hallazgo.tipo === 'BAJA') {
       showToast(`🚫 Guardado (#${registros.length}) - BIEN DADO DE BAJA: ${hallazgo.descripcion}`, 'warn');
     } else if (hallazgo) {
       showToast(`✅ Guardado (#${registros.length}): ${hallazgo.descripcion}`, 'ok');
@@ -1629,6 +1678,7 @@
   }
 
   async function toggleCamera() {
+    desbloquearAudio();
     const container = document.getElementById('reader-container');
     const zoomBox = document.getElementById('cam-zoom-controls');
     const btn = document.getElementById('btnToggleCam');
