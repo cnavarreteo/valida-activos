@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1e3a8a" />
-  <title>Activos UTE · Campo (v16.6 con Progreso)</title>
+  <title>Activos UTE · Campo (v16.7 Progreso + Linterna)</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -577,11 +577,12 @@
             <input type="range" id="rngCamZoom" min="1" max="5" step="0.1" value="1" oninput="aplicarZoomCam(this.value)" style="flex:1; accent-color:#38bdf8;" />
             <button type="button" onclick="ajustarZoomCam(0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">+</button>
             <span id="lblCamZoom" style="font-size:0.78rem; font-weight:700; min-width:36px; text-align:right;">1.0×</span>
+            <button type="button" id="btnCamTorch" onclick="toggleLinternaCam()" style="display:none; background:#334155; color:#fff; border:none; border-radius:8px; padding:0 10px; height:30px; font-weight:700; font-size:0.85rem; cursor:pointer; white-space:nowrap;">🔦</button>
           </div>
         </div>
       </div>
 
-      <!-- TARJETA DE RESULTADO EN VIVO DE BASE MAESTRA (61,459 ACTIVOS + 6,876 BAJAS) -->
+      <!-- TARJETA DE RESULTADO EN VIVO DE BASE MAESTRA -->
       <div class="ficha-maestra" id="fichaMaestra">
         <span class="ficha-badge fb-activo" id="fmBadge">🔍 Esperando lectura...</span>
         <div class="ficha-desc" id="fmDesc">Carga tu archivo Excel (.xlsx o .xlsb) en Exportar para consultar tus activos offline</div>
@@ -829,7 +830,7 @@
 
 <script>
   // ==========================================
-  // 1. ÍNDICE RÁPIDO EN MEMORIA DE BASE MAESTRA (61,459 ACTIVOS + 6,876 BAJAS)
+  // 1. ÍNDICE RÁPIDO EN MEMORIA DE BASE MAESTRA
   // ==========================================
   const MAP_ACTIVOS_EXACTO = new Map();
   const MAP_ACTIVOS_SIN_CEROS = new Map();
@@ -1632,17 +1633,23 @@
   }
 
   // ==========================================
-  // 6. ESCÁNER CÁMARA HTML5-QRCODE
+  // 6. ESCÁNER CÁMARA HTML5-QRCODE (CON ZOOM Y LINTERNA)
   // ==========================================
   let camZoomMin = 1;
   let camZoomMax = 5;
   let camZoomStep = 0.1;
   let camZoomCurrent = 1;
+  let camTorchOn = false;
 
   function inicializarZoomCam() {
     const zoomBox = document.getElementById('cam-zoom-controls');
     const rng = document.getElementById('rngCamZoom');
     const lbl = document.getElementById('lblCamZoom');
+    const btnTorch = document.getElementById('btnCamTorch');
+
+    let tieneZoom = false;
+    let tieneTorch = false;
+
     try {
       const video = document.querySelector('#reader video');
       const stream = video && video.srcObject;
@@ -1659,12 +1666,42 @@
           rng.step = camZoomStep;
           rng.value = camZoomCurrent;
           lbl.textContent = Number(camZoomCurrent).toFixed(1) + '×';
-          zoomBox.style.display = 'flex';
-          return;
+          tieneZoom = true;
+        }
+        if (caps.torch) {
+          tieneTorch = true;
         }
       }
     } catch (e) {}
-    zoomBox.style.display = 'none';
+
+    btnTorch.style.display = tieneTorch ? 'inline-flex' : 'none';
+    btnTorch.style.alignItems = 'center';
+    btnTorch.style.justifyContent = 'center';
+    btnTorch.style.background = '#334155';
+    btnTorch.style.color = '#fff';
+    btnTorch.textContent = '🔦';
+    camTorchOn = false;
+
+    zoomBox.style.display = (tieneZoom || tieneTorch) ? 'flex' : 'none';
+  }
+
+  async function toggleLinternaCam() {
+    const btnTorch = document.getElementById('btnCamTorch');
+    try {
+      const video = document.querySelector('#reader video');
+      const stream = video && video.srcObject;
+      const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+      if (!track || typeof track.applyConstraints !== 'function') return;
+
+      camTorchOn = !camTorchOn;
+      await track.applyConstraints({ advanced: [{ torch: camTorchOn }] });
+      btnTorch.style.background = camTorchOn ? '#f59e0b' : '#334155';
+      btnTorch.style.color = camTorchOn ? '#0f172a' : '#fff';
+      btnTorch.textContent = camTorchOn ? '💡 ON' : '🔦';
+    } catch (e) {
+      camTorchOn = false;
+      showToast('Este dispositivo no permite activar la linterna desde el navegador', 'warn');
+    }
   }
 
   async function aplicarZoomCam(val) {
@@ -1694,10 +1731,16 @@
 
     if (camActive && html5QrCode) {
       try {
+        if (camTorchOn) {
+          const video = document.querySelector('#reader video');
+          const track = video && video.srcObject ? video.srcObject.getVideoTracks()[0] : null;
+          if (track) await track.applyConstraints({ advanced: [{ torch: false }] });
+        }
         await html5QrCode.stop();
         html5QrCode.clear();
       } catch (e) {}
       camActive = false;
+      camTorchOn = false;
       zoomBox.style.display = 'none';
       container.style.display = 'none';
       btn.textContent = '📷 Cámara';
@@ -1706,12 +1749,32 @@
 
     container.style.display = 'block';
     btn.textContent = '⏹ Cerrar';
-    html5QrCode = new Html5Qrcode('reader');
+
+    html5QrCode = new Html5Qrcode('reader', {
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.QR_CODE
+      ]
+    });
 
     try {
       await html5QrCode.start(
-        { facingMode: 'environment' },
-        { fps: 12, qrbox: { width: 260, height: 140 } },
+        {
+          facingMode: 'environment',
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          advanced: [{ focusMode: 'continuous' }]
+        },
+        {
+          fps: 15,
+          qrbox: (viewW, viewH) => ({
+            width: Math.min(Math.floor(viewW * 0.9), 420),
+            height: Math.min(Math.floor(viewH * 0.45), 160)
+          })
+        },
         (decodedText) => {
           const codeClean = decodedText.trim();
           const now = Date.now();
@@ -1719,7 +1782,7 @@
           if (codeClean === lastScannedCode && (now - lastScanTime) < 2200) return;
 
           if (!window._scanConfirm) window._scanConfirm = { code: '', time: 0 };
-          if (window._scanConfirm.code !== codeClean || (now - window._scanConfirm.time) > 900) {
+          if (window._scanConfirm.code !== codeClean || (now - window._scanConfirm.time) > 1800) {
             window._scanConfirm = { code: codeClean, time: now };
             return;
           }
@@ -1746,7 +1809,7 @@
         () => {}
       );
       camActive = true;
-      setTimeout(inicializarZoomCam, 400);
+      setTimeout(inicializarZoomCam, 450);
     } catch (err) {
       zoomBox.style.display = 'none';
       container.style.display = 'none';
@@ -1977,7 +2040,6 @@
     bar.style.width = `${pct}%`;
     txtPct.textContent = `${pct}%`;
 
-    // Da un respiro al navegador para pintar la barra antes del siguiente paso pesado
     await new Promise(r => setTimeout(r, 40));
   }
 
@@ -1994,10 +2056,10 @@
 
       const wb = XLSX.read(data, {
         type: 'array',
-        dense: true,          // Ahorra mucha RAM en archivos de 61K filas
-        cellFormula: false,   // Ignora fórmulas
+        dense: true,
+        cellFormula: false,
         cellHTML: false,
-        cellStyles: false,    // Ignora colores/bordes
+        cellStyles: false,
         cellText: false,
         bookProps: false
       });
