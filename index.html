@@ -1454,6 +1454,11 @@
       desbloquearAudio();
       const hallazgo = renderFichaMaestra(inpCodigoEl.value);
       if (document.getElementById('chkAutoSave').checked) {
+        if (!hallazgo) {
+          beepFeedback('err');
+          showToast(`⛔ No en Base 61K (${inpCodigoEl.value.trim()}). Verifica o guarda manual.`, 'err');
+          return;
+        }
         guardarRegistro();
       } else {
         beepFeedback(hallazgo ? (hallazgo.tipo === 'BAJA' ? 'warn' : 'ok') : 'warn');
@@ -1498,7 +1503,7 @@
         osc.start();
         osc.stop(audioCtxGlobal.currentTime + 0.13);
       } else {
-        // Doble tono grave para duplicado / código anterior repetido / error
+        // Doble tono grave para duplicado / código anterior repetido / error / fuera de base
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(340, audioCtxGlobal.currentTime);
         osc.frequency.setValueAtTime(240, audioCtxGlobal.currentTime + 0.14);
@@ -1704,16 +1709,33 @@
         { facingMode: 'environment' },
         { fps: 12, qrbox: { width: 260, height: 140 } },
         (decodedText) => {
+          const codeClean = decodedText.trim();
           const now = Date.now();
-          if (decodedText === lastScannedCode && (now - lastScanTime) < 2200) return;
-          lastScannedCode = decodedText;
+
+          // Ignorar el mismo código recién procesado durante 2.2 segundos
+          if (codeClean === lastScannedCode && (now - lastScanTime) < 2200) return;
+
+          // Filtro anti-error de lectura: exigir 2 lecturas idénticas seguidas en < 900 ms
+          if (!window._scanConfirm) window._scanConfirm = { code: '', time: 0 };
+          if (window._scanConfirm.code !== codeClean || (now - window._scanConfirm.time) > 900) {
+            window._scanConfirm = { code: codeClean, time: now };
+            return;
+          }
+          window._scanConfirm = { code: '', time: 0 };
+
+          lastScannedCode = codeClean;
           lastScanTime = now;
 
-          const codeClean = decodedText.trim();
           inpCodigoEl.value = codeClean;
           const hallazgo = renderFichaMaestra(codeClean);
 
           if (document.getElementById('chkAutoSave').checked) {
+            if (!hallazgo) {
+              // Freno de seguridad: NO auto-guarda lecturas fallidas ni códigos fuera de base
+              beepFeedback('err');
+              showToast(`⛔ No en Base 61K (${codeClean}). Verifica o guarda manual.`, 'err');
+              return;
+            }
             guardarRegistro();
           } else {
             beepFeedback(hallazgo ? (hallazgo.tipo === 'BAJA' ? 'warn' : 'ok') : 'warn');
