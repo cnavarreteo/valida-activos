@@ -1972,8 +1972,20 @@
     statusEl.textContent = '⏳ Leyendo archivo Excel maestro, por favor espera...';
 
     try {
-      const data = await file.arrayBuffer();
-      const wb = XLSX.read(data, { type: 'array' });
+     // Permite que el navegador pinte el mensaje "⏳ Leyendo..." antes de procesar
+await new Promise(r => setTimeout(r, 50));
+
+const data = await file.arrayBuffer();
+const wb = XLSX.read(data, {
+  type: 'array',
+  dense: true,          // Ahorra mucha RAM en archivos de 61K filas
+  cellFormula: false,   // Ignora fórmulas (solo necesitas valores)
+  cellHTML: false,      // Ignora HTML interno
+  cellStyles: false,    // Ignora colores y bordes
+  cellText: false,      // No genera texto formateado extra
+  bookProps: false,     // Ignora metadatos del libro
+  WTF: false
+});
 
       let nuevosActivos = [];
       let nuevasBajas = [];
