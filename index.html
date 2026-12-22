@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1e3a8a" />
-  <title>Activos UTE · Campo (v16.7 Progreso + Linterna)</title>
+  <title>Activos UTE · Campo (v16.8 Progreso + Linterna Corregida)</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -1671,6 +1671,9 @@
         if (caps.torch) {
           tieneTorch = true;
         }
+        if (caps.focusMode && caps.focusMode.includes('continuous')) {
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }
       }
     } catch (e) {}
 
@@ -1762,12 +1765,7 @@
 
     try {
       await html5QrCode.start(
-        {
-          facingMode: 'environment',
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-          advanced: [{ focusMode: 'continuous' }]
-        },
+        { facingMode: 'environment' },
         {
           fps: 15,
           qrbox: (viewW, viewH) => ({
