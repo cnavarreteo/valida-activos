@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1e3a8a" />
-  <title>Activos UTE · Campo (v16.8 Progreso + Linterna Corregida)</title>
+  <title>Activos UTE · Campo (v17 Faltantes + Custodios)</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -333,6 +333,33 @@
     .chip-oficial { background: #dbeafe; color: #1e40af; }
     .chip-nuevo { background: #d1fae5; color: #065f46; }
 
+    /* Chips de filtro por custodio en el modal de faltantes */
+    .cust-chips-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .cust-chip {
+      flex: 0 0 auto;
+      background: #e2e8f0;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .cust-chip.active {
+      background: #1e3a8a;
+      color: #fff;
+      border-color: #1e3a8a;
+    }
+
     /* Escáner */
     .scan-row {
       display: flex;
@@ -514,7 +541,7 @@
       background: #fff;
       border-radius: 16px;
       width: 100%;
-      max-width: 440px;
+      max-width: 480px;
       padding: 18px;
       box-shadow: 0 20px 35px rgba(0,0,0,0.25);
     }
@@ -577,7 +604,6 @@
             <input type="range" id="rngCamZoom" min="1" max="5" step="0.1" value="1" oninput="aplicarZoomCam(this.value)" style="flex:1; accent-color:#38bdf8;" />
             <button type="button" onclick="ajustarZoomCam(0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">+</button>
             <span id="lblCamZoom" style="font-size:0.78rem; font-weight:700; min-width:36px; text-align:right;">1.0×</span>
-            <button type="button" id="btnCamTorch" onclick="toggleLinternaCam()" style="display:none; background:#334155; color:#fff; border:none; border-radius:8px; padding:0 10px; height:30px; font-weight:700; font-size:0.85rem; cursor:pointer; white-space:nowrap;">🔦</button>
           </div>
         </div>
       </div>
@@ -616,6 +642,19 @@
           <input type="text" id="inpUbicacion" placeholder="Ej: bloque c aula, sistemas, matriz..." autocomplete="off" />
           <button type="button" class="btn-clear-input" id="btnClearUbicacion" onclick="limpiarUbicacion()">✕</button>
           <div class="autocomplete-list" id="acUbicaciones"></div>
+        </div>
+
+        <!-- PANEL COMPACTO DE FALTANTES POR UBICACIÓN -->
+        <div id="panelFaltantesUbi" style="display:none; margin-top:8px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:8px 10px; font-size:0.78rem; color:#1e3a8a;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span id="txtResumenFaltantes">En Xpertus: 0 · Escaneados: 0 · <b>Faltan: 0</b></span>
+            <button type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem; background:#1d4ed8; color:#fff;" onclick="abrirModalFaltantes()">
+              👁 Ver faltantes
+            </button>
+          </div>
+          <div style="width:100%; height:6px; background:#dbeafe; border-radius:999px; overflow:hidden; margin-top:6px;">
+            <div id="barProgresoUbi" style="width:0%; height:100%; background:#059669; transition:width 0.25s ease;"></div>
+          </div>
         </div>
       </div>
 
@@ -771,7 +810,7 @@
         <div class="card-title" style="color:var(--danger);">⚠️ Vaciar Base Local</div>
       </div>
       <p style="font-size:0.8rem; color:#475569; margin-top:0;">
-        Borra de un solo toque todos los bienes escaneados almacenados en este navegador (no borra la Base Maestra de 61,459 activos).
+        Borra de un solo toque todos los bienes escaneados almacenados en este navegador (no borra la Base Maestra).
       </p>
       <button type="button" class="btn btn-danger-solid" style="width:100%;" onclick="abrirModalVaciar()">
         🗑️ Vaciar Todos los Registros Escaneados (<span id="btnVaciarCount">0</span>)
@@ -825,6 +864,20 @@
       <button type="button" class="btn btn-secondary" onclick="cerrarModalVaciar()">Cancelar</button>
       <button type="button" class="btn btn-danger-solid" onclick="ejecutarVaciarTodo()">Sí, Vaciar Todo</button>
     </div>
+  </div>
+</div>
+
+<!-- MODAL FALTANTES POR UBICACIÓN CON RESUMEN POR CUSTODIO -->
+<div class="modal-backdrop" id="modalFaltantesUbi">
+  <div class="modal" style="max-height:86vh; display:flex; flex-direction:column;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+      <h3 style="margin:0;">📋 Faltantes por Ubicación</h3>
+      <button type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.78rem;" onclick="cerrarModalFaltantes()">✕</button>
+    </div>
+    <p id="subModalFaltantes" style="margin:0 0 8px; font-size:0.78rem; color:#475569;"></p>
+    <div class="cust-chips-row" id="chipsCustodiosFaltantes"></div>
+    <input type="text" id="inpFiltroFaltantes" placeholder="Filtrar por código, descripción, marca o serie..." oninput="renderListaFaltantes()" style="margin-bottom:8px; font-size:0.86rem; padding:8px 10px;" />
+    <div id="listaFaltantesCont" style="overflow-y:auto; flex:1; max-height:52vh; padding-right:2px;"></div>
   </div>
 </div>
 
@@ -1393,6 +1446,8 @@
         setTimeout(() => el.classList.remove('pulse'), 450);
       });
     }
+
+    calcularFaltantesUbicacion();
   }
 
   function resetSessionCounter() {
@@ -1633,22 +1688,19 @@
   }
 
   // ==========================================
-  // 6. ESCÁNER CÁMARA HTML5-QRCODE (CON ZOOM Y LINTERNA)
+  // 6. ESCÁNER CÁMARA HTML5-QRCODE (CON ZOOM)
   // ==========================================
   let camZoomMin = 1;
   let camZoomMax = 5;
   let camZoomStep = 0.1;
   let camZoomCurrent = 1;
-  let camTorchOn = false;
 
   function inicializarZoomCam() {
     const zoomBox = document.getElementById('cam-zoom-controls');
     const rng = document.getElementById('rngCamZoom');
     const lbl = document.getElementById('lblCamZoom');
-    const btnTorch = document.getElementById('btnCamTorch');
 
     let tieneZoom = false;
-    let tieneTorch = false;
 
     try {
       const video = document.querySelector('#reader video');
@@ -1668,43 +1720,13 @@
           lbl.textContent = Number(camZoomCurrent).toFixed(1) + '×';
           tieneZoom = true;
         }
-        if (caps.torch) {
-          tieneTorch = true;
-        }
         if (caps.focusMode && caps.focusMode.includes('continuous')) {
           track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         }
       }
     } catch (e) {}
 
-    btnTorch.style.display = tieneTorch ? 'inline-flex' : 'none';
-    btnTorch.style.alignItems = 'center';
-    btnTorch.style.justifyContent = 'center';
-    btnTorch.style.background = '#334155';
-    btnTorch.style.color = '#fff';
-    btnTorch.textContent = '🔦';
-    camTorchOn = false;
-
-    zoomBox.style.display = (tieneZoom || tieneTorch) ? 'flex' : 'none';
-  }
-
-  async function toggleLinternaCam() {
-    const btnTorch = document.getElementById('btnCamTorch');
-    try {
-      const video = document.querySelector('#reader video');
-      const stream = video && video.srcObject;
-      const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
-      if (!track || typeof track.applyConstraints !== 'function') return;
-
-      camTorchOn = !camTorchOn;
-      await track.applyConstraints({ advanced: [{ torch: camTorchOn }] });
-      btnTorch.style.background = camTorchOn ? '#f59e0b' : '#334155';
-      btnTorch.style.color = camTorchOn ? '#0f172a' : '#fff';
-      btnTorch.textContent = camTorchOn ? '💡 ON' : '🔦';
-    } catch (e) {
-      camTorchOn = false;
-      showToast('Este dispositivo no permite activar la linterna desde el navegador', 'warn');
-    }
+    zoomBox.style.display = tieneZoom ? 'flex' : 'none';
   }
 
   async function aplicarZoomCam(val) {
@@ -1734,16 +1756,10 @@
 
     if (camActive && html5QrCode) {
       try {
-        if (camTorchOn) {
-          const video = document.querySelector('#reader video');
-          const track = video && video.srcObject ? video.srcObject.getVideoTracks()[0] : null;
-          if (track) await track.applyConstraints({ advanced: [{ torch: false }] });
-        }
         await html5QrCode.stop();
         html5QrCode.clear();
       } catch (e) {}
       camActive = false;
-      camTorchOn = false;
       zoomBox.style.display = 'none';
       container.style.display = 'none';
       btn.textContent = '📷 Cámara';
@@ -1812,7 +1828,7 @@
       zoomBox.style.display = 'none';
       container.style.display = 'none';
       btn.textContent = '📷 Cámara';
-      showToast('No se pudo abrir la cámara. Verifica permisos HTTPS/localhost.', 'err');
+      showToast('Error cámara: ' + (err && err.message ? err.message : err), 'err');
     }
   }
 
@@ -2228,6 +2244,7 @@
       construirIndicesMaestra();
       poblarDatalists();
       actualizarEstadoBaseUI(meta);
+      calcularFaltantesUbicacion();
 
       await setProgresoExcel(100, `✅ ¡Actualizado! ${ACTIVOS_ACTUALES.length.toLocaleString('es-EC')} activos, ${BAJAS_ACTUALES.length.toLocaleString('es-EC')} bajas y ${UBICACIONES_ACTUALES.length.toLocaleString('es-EC')} ubicaciones.`);
       showToast('Base maestra actualizada offline', 'ok');
@@ -2249,10 +2266,165 @@
     construirIndicesMaestra();
     poblarDatalists();
     actualizarEstadoBaseUI(null);
+    calcularFaltantesUbicacion();
     renderFichaMaestra('');
     document.getElementById('estadoCargaExcel').style.display = 'none';
     document.getElementById('wrapProgresoExcel').style.display = 'none';
     showToast('Base maestra vaciada (0 bienes)', 'ok');
+  }
+
+  // ==========================================
+  // 9. PANEL DE FALTANTES POR UBICACIÓN + CHIPS POR CUSTODIO
+  // ==========================================
+  let _cacheFaltantesUbi = [];
+  let _custodioFiltroFaltantes = '__TODOS__';
+
+  function calcularFaltantesUbicacion() {
+    const panel = document.getElementById('panelFaltantesUbi');
+    const txtResumen = document.getElementById('txtResumenFaltantes');
+    const bar = document.getElementById('barProgresoUbi');
+    if (!panel) return;
+
+    const ubiRaw = (document.getElementById('inpUbicacion').value || '').trim();
+    const ubiNorm = normalizarTexto(ubiRaw);
+
+    if (!ubiNorm || !ACTIVOS_ACTUALES || ACTIVOS_ACTUALES.length === 0) {
+      panel.style.display = 'none';
+      _cacheFaltantesUbi = [];
+      return;
+    }
+
+    const escaneadosSet = new Set();
+    for (let i = 0; i < registros.length; i++) {
+      const r = registros[i];
+      if (r.codigo) escaneadosSet.add(stripLeadingZeros(r.codigo));
+      if (r.codigoOficial && r.codigoOficial !== 'NO ENCONTRADO') {
+        escaneadosSet.add(stripLeadingZeros(r.codigoOficial));
+      }
+    }
+
+    let totalXpertus = 0;
+    let encontrados = 0;
+    const faltantes = [];
+
+    for (let i = 0; i < ACTIVOS_ACTUALES.length; i++) {
+      const a = ACTIVOS_ACTUALES[i];
+      if (normalizarTexto(a[8]) === ubiNorm) {
+        totalXpertus++;
+        const codNorm = stripLeadingZeros(a[0]);
+        if (escaneadosSet.has(codNorm)) {
+          encontrados++;
+        } else {
+          faltantes.push(a);
+        }
+      }
+    }
+
+    if (totalXpertus === 0) {
+      panel.style.display = 'none';
+      _cacheFaltantesUbi = [];
+      return;
+    }
+
+    _cacheFaltantesUbi = faltantes;
+    const pct = Math.round((encontrados / totalXpertus) * 100);
+    panel.style.display = 'block';
+    txtResumen.innerHTML = `En Xpertus: <b>${totalXpertus}</b> · Escaneados: <b style="color:#059669;">${encontrados}</b> · <b style="color:${faltantes.length > 0 ? '#dc2626' : '#059669'};">Faltan: ${faltantes.length}</b> (${pct}%)`;
+    bar.style.width = `${pct}%`;
+  }
+
+  function renderChipsCustodiosFaltantes() {
+    const cont = document.getElementById('chipsCustodiosFaltantes');
+    if (!cont) return;
+
+    const conteo = new Map();
+    for (let i = 0; i < _cacheFaltantesUbi.length; i++) {
+      const cust = (_cacheFaltantesUbi[i][6] || '').trim() || 'SIN CUSTODIO';
+      conteo.set(cust, (conteo.get(cust) || 0) + 1);
+    }
+
+    const ordenados = Array.from(conteo.entries()).sort((a, b) => b[1] - a[1]);
+
+    let html = `<button type="button" class="cust-chip ${_custodioFiltroFaltantes === '__TODOS__' ? 'active' : ''}" onclick="filtrarFaltantesPorCustodio('__TODOS__')">TODOS (${_cacheFaltantesUbi.length})</button>`;
+    for (const [nombre, cant] of ordenados) {
+      const safe = nombre.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const activo = _custodioFiltroFaltantes === nombre ? 'active' : '';
+      html += `<button type="button" class="cust-chip ${activo}" onclick="filtrarFaltantesPorCustodio('${safe}')">${nombre} (${cant})</button>`;
+    }
+    cont.innerHTML = html;
+  }
+
+  function filtrarFaltantesPorCustodio(custodio) {
+    _custodioFiltroFaltantes = custodio;
+    renderChipsCustodiosFaltantes();
+    renderListaFaltantes();
+  }
+
+  function abrirModalFaltantes() {
+    const ubiRaw = (document.getElementById('inpUbicacion').value || '').trim();
+    _custodioFiltroFaltantes = '__TODOS__';
+    document.getElementById('subModalFaltantes').textContent = `Ubicación: ${ubiRaw} (${_cacheFaltantesUbi.length} pendientes en Xpertus)`;
+    document.getElementById('inpFiltroFaltantes').value = '';
+    renderChipsCustodiosFaltantes();
+    renderListaFaltantes();
+    document.getElementById('modalFaltantesUbi').classList.add('open');
+  }
+
+  function cerrarModalFaltantes() {
+    document.getElementById('modalFaltantesUbi').classList.remove('open');
+  }
+
+  function renderListaFaltantes() {
+    const cont = document.getElementById('listaFaltantesCont');
+    const q = normalizarTexto(document.getElementById('inpFiltroFaltantes').value);
+
+    const filtrados = _cacheFaltantesUbi.filter(a => {
+      const cust = (a[6] || '').trim() || 'SIN CUSTODIO';
+      if (_custodioFiltroFaltantes !== '__TODOS__' && cust !== _custodioFiltroFaltantes) {
+        return false;
+      }
+      if (!q) return true;
+      return normalizarTexto(`${a[0]} ${a[1]} ${a[2]} ${a[3]} ${a[4]} ${a[6]}`).includes(q);
+    });
+
+    if (filtrados.length === 0) {
+      cont.innerHTML = '<p style="text-align:center; color:#059669; font-weight:700; font-size:0.85rem; padding:16px 0;">✅ ¡No quedan bienes faltantes con este filtro!</p>';
+      return;
+    }
+
+    const maxRender = Math.min(filtrados.length, 100);
+    let html = '';
+    for (let i = 0; i < maxRender; i++) {
+      const a = filtrados[i];
+      const codSafe = (a[0] || '').replace(/'/g, "\\'");
+      html += `
+        <div class="rec-item" style="margin-bottom:6px; padding:8px;">
+          <div style="flex:1; min-width:0;">
+            <div class="rec-code" style="font-size:0.86rem;">${a[0]}</div>
+            <div class="rec-desc-tag" style="font-size:0.78rem;">${a[1]}</div>
+            <div class="rec-meta" style="font-size:0.72rem;">
+              ${a[2] ? `<b>Marca:</b> ${a[2]} · ` : ''}${a[3] ? `<b>Mod:</b> ${a[3]} · ` : ''}${a[4] ? `<b>Serie:</b> ${a[4]}` : ''}<br/>
+              <b>Custodio Xpertus:</b> ${a[6] || 'SIN CUSTODIO'}
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary" style="padding:5px 8px; font-size:0.72rem; white-space:nowrap;" onclick="usarCodigoFaltante('${codSafe}')">
+            Usar
+          </button>
+        </div>
+      `;
+    }
+    if (filtrados.length > 100) {
+      html += `<p style="text-align:center; color:#64748b; font-size:0.74rem;">Mostrando 100 de ${filtrados.length}. Usa el filtro o los chips de custodio para acotar.</p>`;
+    }
+    cont.innerHTML = html;
+  }
+
+  function usarCodigoFaltante(codigo) {
+    cerrarModalFaltantes();
+    inpCodigoEl.value = codigo;
+    renderFichaMaestra(codigo);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast(`Cargado ${codigo} para verificación`, 'ok');
   }
 
   (async function init() {
