@@ -623,6 +623,7 @@
           <div class="ficha-full">Ubicación Xpertus: <span id="fmUbicacion">-</span></div>
           <div class="ficha-full">Centro Costos: <span id="fmCC">-</span></div>
         </div>
+        <div id="fmLevEstado" style="display:none; margin-top:8px; padding:8px 10px; border-radius:8px; font-size:0.78rem; font-weight:700; line-height:1.35;"></div>
         <button type="button" class="btn-copiar-xpertus" id="btnUsarDatosXpertus" style="display:none;" onclick="aplicarDatosXpertusAlLote()">
           ⬇️ Copiar Custodio y Ubicación de Xpertus al Lote
         </button>
@@ -909,6 +910,39 @@
   let CUSTODIOS_ACTUALES = [];
   const ESTADOS_DEFAULT = ['BUENO', 'REGULAR', 'MALO', 'OBSOLETO', 'CHATARRA', 'NO UBICADO', 'DAR DE BAJA'];
   let ESTADOS_ACTUALES = ESTADOS_DEFAULT.slice();
+  let LEVANTAMIENTO_PREVIO = [];
+  const MAP_LEVANTAMIENTO_OFICIAL = new Map();
+
+  function formatearFechaExcel(val) {
+    if (!val && val !== 0) return '';
+    if (typeof val === 'number' && val > 20000 && val < 80000) {
+      const utcDays = Math.floor(val - 25569);
+      const d = new Date(utcDays * 86400 * 1000);
+      return d.toISOString().split('T')[0];
+    }
+    const s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    return s;
+  }
+
+  function construirIndiceLevantamiento() {
+    MAP_LEVANTAMIENTO_OFICIAL.clear();
+    if (!LEVANTAMIENTO_PREVIO || !LEVANTAMIENTO_PREVIO.length) return;
+    for (let i = 0; i < LEVANTAMIENTO_PREVIO.length; i++) {
+      const row = LEVANTAMIENTO_PREVIO[i]; // [codOficial, fecha, ubicacion, custodio]
+      const codNorm = stripLeadingZeros(row[0]);
+      if (!codNorm) continue;
+      const prev = MAP_LEVANTAMIENTO_OFICIAL.get(codNorm);
+      if (!prev || (row[1] && row[1] >= prev.fecha)) {
+        MAP_LEVANTAMIENTO_OFICIAL.set(codNorm, {
+          codigoOficial: row[0],
+          fecha: row[1] || 'SIN FECHA',
+          ubicacion: row[2] || '',
+          custodio: row[3] || ''
+        });
+      }
+    }
+  }
 
   function construirIndicesMaestra() {
     MAP_ACTIVOS_EXACTO.clear();
@@ -955,6 +989,8 @@
         }
       }
     }
+
+    construirIndiceLevantamiento();
   }
 
   function buscarEnBaseMaestra(rawInput) {
@@ -1025,6 +1061,7 @@
     const desc = document.getElementById('fmDesc');
     const grid = document.getElementById('fmGrid');
     const btnCopiar = document.getElementById('btnUsarDatosXpertus');
+    const levBox = document.getElementById('fmLevEstado');
 
     const q = (codigoIngresado || '').trim();
     if (!q) {
@@ -1035,6 +1072,7 @@
       desc.textContent = 'Carga tu archivo Excel (.xlsx o .xlsb) en Exportar para consultar tus activos offline';
       grid.style.display = 'none';
       btnCopiar.style.display = 'none';
+      if (levBox) levBox.style.display = 'none';
       return null;
     }
 
@@ -1048,6 +1086,7 @@
       desc.textContent = `Código leído: ${q} (Sobrante / Etiqueta nueva / No registrado)`;
       grid.style.display = 'none';
       btnCopiar.style.display = 'none';
+      if (levBox) levBox.style.display = 'none';
       return null;
     }
 
@@ -1061,6 +1100,37 @@
     document.getElementById('fmCustodio').textContent = res.idCustodio ? `${res.idCustodio} - ${res.custodio}` : res.custodio;
     document.getElementById('fmUbicacion').textContent = res.ubicacion || '-';
     document.getElementById('fmCC').textContent = res.centroCosto || '-';
+
+    if (levBox) {
+      const codOfiNorm = stripLeadingZeros(res.codigoOficial);
+      const levPrev = MAP_LEVANTAMIENTO_OFICIAL.get(codOfiNorm);
+      const levLocal = registros.find(r =>
+        stripLeadingZeros(r.codigoOficial || r.codigo) === codOfiNorm
+      );
+
+      if (levLocal) {
+        levBox.style.display = 'block';
+        levBox.style.background = '#dcfce7';
+        levBox.style.border = '1.5px solid #16a34a';
+        levBox.style.color = '#14532d';
+        levBox.innerHTML = `✅ YA ESCANEADO EN ESTE TELÉFONO · Fecha: <b>${levLocal.fecha}</b>` +
+          (levLocal.ubicacion ? `<br/><span style="font-weight:600;">Ubicación: ${levLocal.ubicacion}</span>` : '');
+      } else if (levPrev) {
+        levBox.style.display = 'block';
+        levBox.style.background = '#fef3c7';
+        levBox.style.border = '1.5px solid #d97706';
+        levBox.style.color = '#78350f';
+        levBox.innerHTML = `🟠 YA LEVANTADO EN EXCEL · Fecha: <b>${levPrev.fecha}</b>` +
+          (levPrev.ubicacion ? `<br/><span style="font-weight:600;">Ubicación: ${levPrev.ubicacion}</span>` : '') +
+          (levPrev.custodio ? `<br/><span style="font-weight:600;">Custodio: ${levPrev.custodio}</span>` : '');
+      } else {
+        levBox.style.display = 'block';
+        levBox.style.background = '#eff6ff';
+        levBox.style.border = '1.5px solid #93c5fd';
+        levBox.style.color = '#1e3a8a';
+        levBox.innerHTML = `🆕 NO LEVANTADO AÚN en 4_LEVANTAMIENTO_CAMPO`;
+      }
+    }
 
     if (res.tipo === 'BAJA') {
       box.className = 'ficha-maestra found-baja';
@@ -2232,7 +2302,29 @@
       await dbPut('meta_base', { key: 'centros', value: nuevosCC });
       await dbPut('meta_base', { key: 'custodios', value: nuevosCust });
       await dbPut('meta_base', { key: 'estados', value: nuevosEst });
+      // 4) Levantamiento previo (Columna B: FECHA_VALIDACION, Columna D: CODIGO_OFICIAL_RESUELTO)
+      let nuevoLevantamiento = [];
+      const sheetLevName = wb.SheetNames.find(n => {
+        const up = n.toUpperCase();
+        return up.includes('LEVANTAMIENTO_CAMPO') || up.includes('4_LEVANTAMIENTO');
+      });
+      if (sheetLevName) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetLevName], { header: 1, defval: '' });
+        for (let r = 1; r < rows.length; r++) {
+          const row = rows[r];
+          if (!row) continue;
+          const codOfi = String(row[3] || '').trim(); // Columna D
+          if (!codOfi || codOfi.toUpperCase() === 'NO ENCONTRADO' || codOfi.toUpperCase() === 'CODIGO_OFICIAL_RESUELTO') continue;
+          const fechaVal = formatearFechaExcel(row[1]); // Columna B
+          const ubiVal = String(row[6] || '').trim();   // Columna G
+          const custVal = String(row[7] || '').trim();  // Columna H
+          nuevoLevantamiento.push([codOfi, fechaVal, ubiVal, custVal]);
+        }
+      }
+
+      await dbPut('meta_base', { key: 'levantamiento_previo', value: nuevoLevantamiento });
       await dbPut('meta_base', { key: 'meta', value: meta });
+      LEVANTAMIENTO_PREVIO = nuevoLevantamiento;
 
       ACTIVOS_ACTUALES = nuevosActivos;
       BAJAS_ACTUALES = nuevasBajas;
@@ -2263,6 +2355,7 @@
     CENTROS_ACTUALES = [];
     CUSTODIOS_ACTUALES = [];
     ESTADOS_ACTUALES = ESTADOS_DEFAULT.slice();
+    LEVANTAMIENTO_PREVIO = [];
     construirIndicesMaestra();
     poblarDatalists();
     actualizarEstadoBaseUI(null);
@@ -2444,6 +2537,8 @@
         if (sCC  && sCC.value)  CENTROS_ACTUALES = sCC.value;
         if (sCus && sCus.value) CUSTODIOS_ACTUALES = sCus.value;
         if (sEst && sEst.value) ESTADOS_ACTUALES = sEst.value;
+        const sLev = await dbGet('meta_base', 'levantamiento_previo');
+        if (sLev && sLev.value) LEVANTAMIENTO_PREVIO = sLev.value;
         actualizarEstadoBaseUI(savedMeta.value);
       } else {
         actualizarEstadoBaseUI(null);
