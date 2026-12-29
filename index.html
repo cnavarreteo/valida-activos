@@ -431,16 +431,18 @@
       background: #0f172a;
       color: #fff;
       padding: 10px 16px;
-      border-radius: 999px;
-      font-size: 0.85rem;
+      border-radius: 14px;
+      font-size: 0.84rem;
       font-weight: 700;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+      line-height: 1.35;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.28);
       z-index: 100;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s, transform 0.2s;
       max-width: 92vw;
       text-align: center;
+      white-space: pre-line;
     }
     #toast.show {
       opacity: 1;
@@ -941,6 +943,43 @@
           custodio: row[3] || ''
         });
       }
+    }
+  }
+
+
+  function obtenerEstadoLevantamiento(codigoOficial) {
+    const codOfiNorm = stripLeadingZeros(codigoOficial);
+    const levPrev = MAP_LEVANTAMIENTO_OFICIAL.get(codOfiNorm);
+    const levLocal = registros.find(r =>
+      stripLeadingZeros(r.codigoOficial || r.codigo) === codOfiNorm
+    );
+    if (levLocal) {
+      return {
+        tipo: 'LOCAL',
+        toastTipo: 'ok',
+        textoCorto: `✅ YA ESCANEADO (${levLocal.fecha})`,
+        fecha: levLocal.fecha,
+        ubicacion: levLocal.ubicacion || '',
+        custodio: levLocal.custodio || ''
+      };
+    } else if (levPrev) {
+      return {
+        tipo: 'EXCEL',
+        toastTipo: 'warn',
+        textoCorto: `🟠 YA LEVANTADO EN EXCEL (${levPrev.fecha})`,
+        fecha: levPrev.fecha,
+        ubicacion: levPrev.ubicacion || '',
+        custodio: levPrev.custodio || ''
+      };
+    } else {
+      return {
+        tipo: 'NO',
+        toastTipo: 'ok',
+        textoCorto: `🆕 NO LEVANTADO AÚN`,
+        fecha: '',
+        ubicacion: '',
+        custodio: ''
+      };
     }
   }
 
@@ -1595,7 +1634,9 @@
       } else {
         beepFeedback(hallazgo ? (hallazgo.tipo === 'BAJA' ? 'warn' : 'ok') : 'warn');
         if (hallazgo) {
-          showToast(`${hallazgo.tipo}: ${hallazgo.descripcion}`, hallazgo.tipo === 'BAJA' ? 'warn' : 'ok');
+          const estLev = obtenerEstadoLevantamiento(hallazgo.codigoOficial);
+          const colorT = (hallazgo.tipo === 'BAJA' || estLev.tipo === 'EXCEL') ? 'warn' : 'ok';
+          showToast(`${hallazgo.descripcion}\n${estLev.textoCorto}`, colorT, 4000);
         } else {
           showToast('Código no consta en Base 61K ni Bajas', 'warn');
         }
@@ -1645,12 +1686,12 @@
     } catch (e) {}
   }
 
-  function showToast(msg, tipo = '') {
+  function showToast(msg, tipo = '', duracionMs = 3000) {
     const t = document.getElementById('toast');
     t.textContent = msg;
     t.className = 'show ' + tipo;
     clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => { t.className = ''; }, 3000);
+    window._toastTimer = setTimeout(() => { t.className = ''; }, duracionMs);
   }
 
   async function guardarRegistro() {
@@ -1887,7 +1928,13 @@
             guardarRegistro();
           } else {
             beepFeedback(hallazgo ? (hallazgo.tipo === 'BAJA' ? 'warn' : 'ok') : 'warn');
-            showToast(hallazgo ? `${hallazgo.descripcion}` : `Leído (No en Base): ${codeClean}`, hallazgo ? 'ok' : 'warn');
+            if (hallazgo) {
+              const estLev = obtenerEstadoLevantamiento(hallazgo.codigoOficial);
+              const colorT = (hallazgo.tipo === 'BAJA' || estLev.tipo === 'EXCEL') ? 'warn' : 'ok';
+              showToast(`${hallazgo.descripcion}\n${estLev.textoCorto}`, colorT, 4200);
+            } else {
+              showToast(`Leído (No en Base): ${codeClean}`, 'warn', 3500);
+            }
           }
         },
         () => {}
