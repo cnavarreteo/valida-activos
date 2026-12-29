@@ -1996,18 +1996,19 @@
     });
 
     try {
-      await html5QrCode.start(
-        {
-          facingMode: 'environment',
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        },
+     await html5QrCode.start(
+        { facingMode: 'environment' },
         {
           fps: 15,
           qrbox: (viewW, viewH) => ({
             width: Math.min(Math.floor(viewW * 0.9), 420),
             height: Math.min(Math.floor(viewH * 0.45), 160)
-          })
+          }),
+          videoConstraints: {
+            facingMode: 'environment',
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
         },
         (decodedText) => {
           const codeClean = decodedText.trim();
