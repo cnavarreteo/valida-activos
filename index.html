@@ -599,7 +599,7 @@
           <button type="button" class="btn btn-cam" id="btnToggleCam" onclick="toggleCamera()">📷 Cámara</button>
         </div>
         <div id="reader-container">
-          <div id="reader" style="width:100%;"></div>
+          <div id="reader" style="width:100%;" onclick="reenfocarCamara()"></div>
           <div id="cam-zoom-controls" style="display:none; padding:10px 12px; background:#0f172a; color:#fff; align-items:center; gap:8px;">
             <span style="font-size:0.78rem; font-weight:700; white-space:nowrap;">🔍 Zoom</span>
             <button type="button" onclick="ajustarZoomCam(-0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">−</button>
@@ -1858,6 +1858,27 @@
   function ajustarZoomCam(delta) {
     aplicarZoomCam(camZoomCurrent + delta);
   }
+  
+  async function reenfocarCamara() {
+  if (!camActive) return;
+  try {
+    const video = document.querySelector('#reader video');
+    const stream = video && video.srcObject;
+    const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    if (!track || typeof track.getCapabilities !== 'function') return;
+    const caps = track.getCapabilities();
+    if (caps.focusMode && caps.focusMode.includes('single-shot')) {
+      await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+      if (caps.focusMode.includes('continuous')) {
+        setTimeout(() => {
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }, 450);
+      }
+    } else if (caps.focusMode && caps.focusMode.includes('continuous')) {
+      await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    }
+  } catch (e) {}
+}
 
   async function toggleCamera() {
     desbloquearAudio();
