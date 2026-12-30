@@ -606,7 +606,7 @@
             <input type="range" id="rngCamZoom" min="1" max="5" step="0.1" value="1" oninput="aplicarZoomCam(this.value)" style="flex:1; accent-color:#38bdf8;" />
             <button type="button" onclick="ajustarZoomCam(0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">+</button>
             <span id="lblCamZoom" style="font-size:0.78rem; font-weight:700; min-width:36px; text-align:right;">1.0×</span>
-            <button type="button" id="btnCamTorch" onclick="toggleLinternaCam()" style="display:none; background:#334155; color:#fff; border:none; border-radius:8px; width:34px; height:30px; font-size:0.95rem; cursor:pointer;" title="Linterna">🔦</button>
+            <button type="button" id="btnCamTorch" onclick="toggleLinternaCam()" style="display:inline-block; background:#334155; color:#fff; border:none; border-radius:8px; width:34px; height:30px; font-size:0.95rem; cursor:pointer;" title="Linterna">🔦</button>
           </div>
         </div>
       </div>
@@ -1839,7 +1839,7 @@
         }
         camHasTorch = Boolean(caps.torch);
         if (btnTorch) {
-          btnTorch.style.display = camHasTorch ? 'inline-block' : 'none';
+          btnTorch.style.display = 'inline-block';
           btnTorch.style.background = '#334155';
         }
         if (caps.focusMode && caps.focusMode.includes('continuous')) {
@@ -1848,7 +1848,7 @@
       }
     } catch (e) {}
 
-    zoomBox.style.display = (tieneZoom || camHasTorch) ? 'flex' : 'none';
+    zoomBox.style.display = 'flex';
   }
 
   async function aplicarZoomCam(val) {
@@ -1871,7 +1871,7 @@
   }
 
   async function toggleLinternaCam() {
-    if (!camActive || !camHasTorch) return;
+    if (!camActive) return;
     try {
       const video = document.querySelector('#reader video');
       const stream = video && video.srcObject;
