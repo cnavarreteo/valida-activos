@@ -599,13 +599,14 @@
           <button type="button" class="btn btn-cam" id="btnToggleCam" onclick="toggleCamera()">📷 Cámara</button>
         </div>
         <div id="reader-container">
-          <div id="reader" style="width:100%;" onclick="reenfocarCamara()"></div>
-          <div id="cam-zoom-controls" style="display:none; padding:10px 12px; background:#0f172a; color:#fff; align-items:center; gap:8px;">
-            <span style="font-size:0.78rem; font-weight:700; white-space:nowrap;">🔍 Zoom</span>
-            <button type="button" onclick="ajustarZoomCam(-0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">−</button>
-            <input type="range" id="rngCamZoom" min="1" max="5" step="0.1" value="1" oninput="aplicarZoomCam(this.value)" style="flex:1; accent-color:#38bdf8;" />
-            <button type="button" onclick="ajustarZoomCam(0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">+</button>
-            <span id="lblCamZoom" style="font-size:0.78rem; font-weight:700; min-width:36px; text-align:right;">1.0×</span>
+          <div id="reader" style="width:100%;"></div>
+          <div id="cam-zoom-controls" style="display:none; padding:8px 10px; background:#0f172a; color:#fff; align-items:center; gap:6px; box-sizing:border-box; width:100%;">
+            <span style="font-size:0.75rem; font-weight:700; white-space:nowrap; flex-shrink:0;">🔍</span>
+            <button type="button" onclick="ajustarZoomCam(-0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:28px; height:28px; font-weight:800; font-size:1rem; cursor:pointer; flex-shrink:0;">−</button>
+            <input type="range" id="rngCamZoom" min="1" max="5" step="0.1" value="1" oninput="aplicarZoomCam(this.value)" style="flex:1; min-width:0; accent-color:#38bdf8;" />
+            <button type="button" onclick="ajustarZoomCam(0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:28px; height:28px; font-weight:800; font-size:1rem; cursor:pointer; flex-shrink:0;">+</button>
+            <span id="lblCamZoom" style="font-size:0.74rem; font-weight:700; min-width:30px; text-align:center; flex-shrink:0; margin-right:2px;">1.0×</span>
+            <button type="button" id="btnCamTorch" onclick="toggleLinternaCam()" style="display:inline-flex; align-items:center; justify-content:center; background:#334155; color:#fff; border:none; border-radius:8px; width:34px; height:30px; font-size:0.95rem; cursor:pointer; flex-shrink:0;" title="Linterna">🔦</button>
           </div>
         </div>
       </div>
@@ -940,7 +941,8 @@
           codigoOficial: row[0],
           fecha: row[1] || 'SIN FECHA',
           ubicacion: row[2] || '',
-          custodio: row[3] || ''
+          custodio: row[3] || '',
+          centroCosto: row[4] || ''
         });
       }
     }
@@ -969,7 +971,8 @@
         textoCorto: `🟠 YA LEVANTADO EN EXCEL (${levPrev.fecha})`,
         fecha: levPrev.fecha,
         ubicacion: levPrev.ubicacion || '',
-        custodio: levPrev.custodio || ''
+        custodio: levPrev.custodio || '',
+        centroCosto: levPrev.centroCosto || ''
       };
     } else {
       return {
@@ -1111,7 +1114,17 @@
       desc.textContent = 'Carga tu archivo Excel (.xlsx o .xlsb) en Exportar para consultar tus activos offline';
       grid.style.display = 'none';
       btnCopiar.style.display = 'none';
-      if (levBox) levBox.style.display = 'none';
+      const levLocalNuevo = buscarRegistroLocal(q, null);
+      if (levBox && levLocalNuevo) {
+        levBox.style.display = 'block';
+        levBox.style.background = '#dcfce7';
+        levBox.style.border = '1.5px solid #16a34a';
+        levBox.style.color = '#14532d';
+        levBox.innerHTML = `✅ YA ESCANEADO EN ESTE TELÉFONO · Fecha: <b>${levLocalNuevo.fecha}</b>` +
+          (levLocalNuevo.ubicacion ? `<br/><span style="font-weight:600;">Ubicación: ${levLocalNuevo.ubicacion}</span>` : '');
+      } else if (levBox) {
+        levBox.style.display = 'none';
+      }
       return null;
     }
 
@@ -1694,7 +1707,39 @@
     window._toastTimer = setTimeout(() => { t.className = ''; }, duracionMs);
   }
 
-  async function guardarRegistro() {
+  function buscarRegistroLocal(codigo, hallazgo) {
+    const codLeidoNorm = stripLeadingZeros(codigo);
+    const codOficialNorm = hallazgo ? stripLeadingZeros(hallazgo.codigoOficial) : '';
+    return registros.find(r => {
+      const rCodNorm = stripLeadingZeros(r.codigo);
+      const rOfiNorm = (r.codigoOficial && r.codigoOficial !== 'NO ENCONTRADO')
+        ? stripLeadingZeros(r.codigoOficial)
+        : '';
+      if (rCodNorm === codLeidoNorm) return true;
+      if (codOficialNorm && (rOfiNorm === codOficialNorm || rCodNorm === codOficialNorm)) return true;
+      return false;
+    });
+  }
+
+  function detectarCambioLoteVsExcel(estLev) {
+    const ubiActual = normalizarTexto(document.getElementById('inpUbicacion').value);
+    const ccActual = normalizarTexto(document.getElementById('inpCentroCosto').value);
+    const idCust = document.getElementById('inpIdCustodio').value.trim();
+    const nomCust = document.getElementById('inpNombreCustodio').value.trim().toUpperCase();
+    const custActual = normalizarTexto((idCust && nomCust) ? `${idCust} - ${nomCust}` : (nomCust || idCust));
+
+    const ubiExcel = normalizarTexto(estLev.ubicacion || '');
+    const ccExcel = normalizarTexto(estLev.centroCosto || '');
+    const custExcel = normalizarTexto(estLev.custodio || '');
+
+    const cambios = [];
+    if (custActual && custActual !== custExcel) cambios.push('custodio');
+    if (ubiActual && ubiActual !== ubiExcel) cambios.push('ubicación');
+    if (ccActual && ccExcel && ccActual !== ccExcel) cambios.push('centro de costo');
+    return cambios;
+  }
+
+  async function guardarRegistro(notaAuto = '') {
     desbloquearAudio();
     const codigo = inpCodigoEl.value.trim();
     const ubicacion = document.getElementById('inpUbicacion').value.trim();
@@ -1704,7 +1749,8 @@
     const estadoFisico = document.getElementById('selEstado').value;
     const etiquetado = document.getElementById('selEtiquetado').value;
     const acta = document.getElementById('inpActa').value.trim();
-    const obs = document.getElementById('inpObs').value.trim();
+    const obsManual = document.getElementById('inpObs').value.trim();
+    const obs = notaAuto ? (obsManual ? `${obsManual} | ${notaAuto}` : notaAuto) : obsManual;
 
     if (!codigo) {
       beepFeedback('err');
@@ -1799,19 +1845,24 @@
   }
 
   // ==========================================
-  // 6. ESCÁNER CÁMARA HTML5-QRCODE (CON ZOOM)
+  // 6. ESCÁNER CÁMARA HTML5-QRCODE (CON ZOOM Y LINTERNA)
   // ==========================================
   let camZoomMin = 1;
   let camZoomMax = 5;
   let camZoomStep = 0.1;
   let camZoomCurrent = 1;
+  let camTorchActive = false;
+  let camHasTorch = false;
 
   function inicializarZoomCam() {
     const zoomBox = document.getElementById('cam-zoom-controls');
     const rng = document.getElementById('rngCamZoom');
     const lbl = document.getElementById('lblCamZoom');
+    const btnTorch = document.getElementById('btnCamTorch');
 
     let tieneZoom = false;
+    camHasTorch = false;
+    camTorchActive = false;
 
     try {
       const video = document.querySelector('#reader video');
@@ -1831,13 +1882,18 @@
           lbl.textContent = Number(camZoomCurrent).toFixed(1) + '×';
           tieneZoom = true;
         }
+        camHasTorch = Boolean(caps.torch);
+        if (btnTorch) {
+          btnTorch.style.display = 'inline-block';
+          btnTorch.style.background = '#334155';
+        }
         if (caps.focusMode && caps.focusMode.includes('continuous')) {
           track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         }
       }
     } catch (e) {}
 
-    zoomBox.style.display = tieneZoom ? 'flex' : 'none';
+    zoomBox.style.display = 'flex';
   }
 
   async function aplicarZoomCam(val) {
@@ -1858,32 +1914,70 @@
   function ajustarZoomCam(delta) {
     aplicarZoomCam(camZoomCurrent + delta);
   }
-  
-  async function reenfocarCamara() {
-  if (!camActive) return;
-  try {
+
+  async function toggleLinternaCam() {
+    if (!camActive) return;
     const video = document.querySelector('#reader video');
     const stream = video && video.srcObject;
     const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
-    if (!track || typeof track.getCapabilities !== 'function') return;
-    const caps = track.getCapabilities();
-    if (caps.focusMode && caps.focusMode.includes('single-shot')) {
-      await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
-      if (caps.focusMode.includes('continuous')) {
-        setTimeout(() => {
-          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-        }, 450);
-      }
-    } else if (caps.focusMode && caps.focusMode.includes('continuous')) {
-      await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    if (!track || typeof track.applyConstraints !== 'function') {
+      showToast('Tu cámara no permite controlar el flash desde el navegador', 'warn');
+      return;
     }
-  } catch (e) {}
-}
+
+    const nuevoEstado = !camTorchActive;
+    let ok = false;
+    let ultimoError = '';
+
+    // Intento 1: estándar Chrome Android (advanced: [{ torch }])
+    try {
+      await track.applyConstraints({ advanced: [{ torch: nuevoEstado }] });
+      ok = true;
+    } catch (e1) {
+      ultimoError = e1 && e1.message ? e1.message : String(e1);
+    }
+
+    // Intento 2: constraint directa ({ torch })
+    if (!ok) {
+      try {
+        await track.applyConstraints({ torch: nuevoEstado });
+        ok = true;
+      } catch (e2) {
+        ultimoError = e2 && e2.message ? e2.message : ultimoError;
+      }
+    }
+
+    // Intento 3: API interna de html5-qrcode
+    if (!ok && html5QrCode && typeof html5QrCode.applyVideoConstraints === 'function') {
+      try {
+        await html5QrCode.applyVideoConstraints({ advanced: [{ torch: nuevoEstado }] });
+        ok = true;
+      } catch (e3) {
+        ultimoError = e3 && e3.message ? e3.message : ultimoError;
+      }
+    }
+
+    if (ok) {
+      camTorchActive = nuevoEstado;
+      const btnTorch = document.getElementById('btnCamTorch');
+      if (btnTorch) {
+        btnTorch.style.background = camTorchActive ? '#eab308' : '#334155';
+      }
+    } else {
+      const caps = typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
+      if (!caps.torch) {
+        showToast('Este dispositivo/navegador bloquea el flash web (usa la linterna del panel rápido de Android)', 'warn', 4200);
+      } else {
+        showToast('No se pudo activar la linterna: ' + ultimoError, 'warn', 4200);
+      }
+    }
+  }
 
   async function toggleCamera() {
     desbloquearAudio();
     const container = document.getElementById('reader-container');
     const zoomBox = document.getElementById('cam-zoom-controls');
+    const btnTorch = document.getElementById('btnCamTorch');
     const btn = document.getElementById('btnToggleCam');
 
     if (camActive && html5QrCode) {
@@ -1892,6 +1986,11 @@
         html5QrCode.clear();
       } catch (e) {}
       camActive = false;
+      camTorchActive = false;
+      if (btnTorch) {
+        btnTorch.style.display = 'none';
+        btnTorch.style.background = '#334155';
+      }
       zoomBox.style.display = 'none';
       container.style.display = 'none';
       btn.textContent = '📷 Cámara';
@@ -1941,20 +2040,43 @@
           const hallazgo = renderFichaMaestra(codeClean);
 
           if (document.getElementById('chkAutoSave').checked) {
+            const yaLocal = buscarRegistroLocal(codeClean, hallazgo);
+            if (yaLocal) {
+              beepFeedback('err');
+              showToast(`⛔ Ya escaneado en este teléfono (${yaLocal.fecha})`, 'err', 3800);
+              return;
+            }
             if (!hallazgo) {
               beepFeedback('err');
-              showToast(`⛔ No en Base 61K (${codeClean}). Verifica o guarda manual.`, 'err');
+              showToast(`⛔ No en Base 61K (${codeClean}). Verifica o guarda manual.`, 'err', 3800);
+              return;
+            }
+            const estLev = obtenerEstadoLevantamiento(hallazgo.codigoOficial);
+            if (estLev.tipo === 'EXCEL') {
+              const cambios = detectarCambioLoteVsExcel(estLev);
+              if (cambios.length === 0) {
+                beepFeedback('err');
+                showToast(`🟠 YA EN EXCEL (${estLev.fecha}) — Mismo custodio, ubicación y CC. No se guardó duplicado.`, 'warn', 4200);
+                return;
+              }
+              guardarRegistro(`Actualización automática (${cambios.join(', ')})`);
               return;
             }
             guardarRegistro();
           } else {
-            beepFeedback(hallazgo ? (hallazgo.tipo === 'BAJA' ? 'warn' : 'ok') : 'warn');
-            if (hallazgo) {
-              const estLev = obtenerEstadoLevantamiento(hallazgo.codigoOficial);
-              const colorT = (hallazgo.tipo === 'BAJA' || estLev.tipo === 'EXCEL') ? 'warn' : 'ok';
-              showToast(`${hallazgo.descripcion}\n${estLev.textoCorto}`, colorT, 4200);
+            const yaLocal = buscarRegistroLocal(codeClean, hallazgo);
+            if (yaLocal && !hallazgo) {
+              beepFeedback('warn');
+              showToast(`✅ Ya escaneado en este teléfono (${yaLocal.fecha}) — No en Base 61K`, 'ok', 4000);
             } else {
-              showToast(`Leído (No en Base): ${codeClean}`, 'warn', 3500);
+              beepFeedback(hallazgo ? (hallazgo.tipo === 'BAJA' ? 'warn' : 'ok') : 'warn');
+              if (hallazgo) {
+                const estLev = obtenerEstadoLevantamiento(hallazgo.codigoOficial);
+                const colorT = (hallazgo.tipo === 'BAJA' || estLev.tipo === 'EXCEL') ? 'warn' : 'ok';
+                showToast(`${hallazgo.descripcion}\n${estLev.textoCorto}`, colorT, 4200);
+              } else {
+                showToast(`Leído (No en Base): ${codeClean}`, 'warn', 3500);
+              }
             }
           }
         },
@@ -2384,9 +2506,10 @@
           const codOfi = String(row[3] || '').trim(); // Columna D
           if (!codOfi || codOfi.toUpperCase() === 'NO ENCONTRADO' || codOfi.toUpperCase() === 'CODIGO_OFICIAL_RESUELTO') continue;
           const fechaVal = formatearFechaExcel(row[1]); // Columna B
-          const ubiVal = String(row[6] || '').trim();   // Columna G
-          const custVal = String(row[7] || '').trim();  // Columna H
-          nuevoLevantamiento.push([codOfi, fechaVal, ubiVal, custVal]);
+          const ccVal = String(row[5] || '').trim();    // Columna F (CENTRO_COSTOS_1_REAL)
+          const ubiVal = String(row[6] || '').trim();   // Columna G (UBICACION_FISICA_REAL)
+          const custVal = String(row[7] || '').trim();  // Columna H (CUSTODIO_SELECCION)
+          nuevoLevantamiento.push([codOfi, fechaVal, ubiVal, custVal, ccVal]);
         }
       }
 
