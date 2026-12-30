@@ -600,13 +600,13 @@
         </div>
         <div id="reader-container">
           <div id="reader" style="width:100%;"></div>
-          <div id="cam-zoom-controls" style="display:none; padding:10px 12px; background:#0f172a; color:#fff; align-items:center; gap:8px;">
-            <span style="font-size:0.78rem; font-weight:700; white-space:nowrap;">🔍 Zoom</span>
-            <button type="button" onclick="ajustarZoomCam(-0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">−</button>
-            <input type="range" id="rngCamZoom" min="1" max="5" step="0.1" value="1" oninput="aplicarZoomCam(this.value)" style="flex:1; accent-color:#38bdf8;" />
-            <button type="button" onclick="ajustarZoomCam(0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:30px; height:30px; font-weight:800; font-size:1rem; cursor:pointer;">+</button>
-            <span id="lblCamZoom" style="font-size:0.78rem; font-weight:700; min-width:36px; text-align:right;">1.0×</span>
-            <button type="button" id="btnCamTorch" onclick="toggleLinternaCam()" style="display:inline-block; background:#334155; color:#fff; border:none; border-radius:8px; width:34px; height:30px; font-size:0.95rem; cursor:pointer;" title="Linterna">🔦</button>
+          <div id="cam-zoom-controls" style="display:none; padding:8px 10px; background:#0f172a; color:#fff; align-items:center; gap:6px; box-sizing:border-box; width:100%;">
+            <span style="font-size:0.75rem; font-weight:700; white-space:nowrap; flex-shrink:0;">🔍</span>
+            <button type="button" onclick="ajustarZoomCam(-0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:28px; height:28px; font-weight:800; font-size:1rem; cursor:pointer; flex-shrink:0;">−</button>
+            <input type="range" id="rngCamZoom" min="1" max="5" step="0.1" value="1" oninput="aplicarZoomCam(this.value)" style="flex:1; min-width:0; accent-color:#38bdf8;" />
+            <button type="button" onclick="ajustarZoomCam(0.5)" style="background:#334155; color:#fff; border:none; border-radius:8px; width:28px; height:28px; font-weight:800; font-size:1rem; cursor:pointer; flex-shrink:0;">+</button>
+            <span id="lblCamZoom" style="font-size:0.74rem; font-weight:700; min-width:30px; text-align:center; flex-shrink:0; margin-right:2px;">1.0×</span>
+            <button type="button" id="btnCamTorch" onclick="toggleLinternaCam()" style="display:inline-flex; align-items:center; justify-content:center; background:#334155; color:#fff; border:none; border-radius:8px; width:34px; height:30px; font-size:0.95rem; cursor:pointer; flex-shrink:0;" title="Linterna">🔦</button>
           </div>
         </div>
       </div>
@@ -1872,19 +1872,59 @@
 
   async function toggleLinternaCam() {
     if (!camActive) return;
+    const video = document.querySelector('#reader video');
+    const stream = video && video.srcObject;
+    const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+    if (!track || typeof track.applyConstraints !== 'function') {
+      showToast('Tu cámara no permite controlar el flash desde el navegador', 'warn');
+      return;
+    }
+
+    const nuevoEstado = !camTorchActive;
+    let ok = false;
+    let ultimoError = '';
+
+    // Intento 1: estándar Chrome Android (advanced: [{ torch }])
     try {
-      const video = document.querySelector('#reader video');
-      const stream = video && video.srcObject;
-      const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
-      if (!track || typeof track.applyConstraints !== 'function') return;
-      camTorchActive = !camTorchActive;
-      await track.applyConstraints({ advanced: [{ torch: camTorchActive }] });
+      await track.applyConstraints({ advanced: [{ torch: nuevoEstado }] });
+      ok = true;
+    } catch (e1) {
+      ultimoError = e1 && e1.message ? e1.message : String(e1);
+    }
+
+    // Intento 2: constraint directa ({ torch })
+    if (!ok) {
+      try {
+        await track.applyConstraints({ torch: nuevoEstado });
+        ok = true;
+      } catch (e2) {
+        ultimoError = e2 && e2.message ? e2.message : ultimoError;
+      }
+    }
+
+    // Intento 3: API interna de html5-qrcode
+    if (!ok && html5QrCode && typeof html5QrCode.applyVideoConstraints === 'function') {
+      try {
+        await html5QrCode.applyVideoConstraints({ advanced: [{ torch: nuevoEstado }] });
+        ok = true;
+      } catch (e3) {
+        ultimoError = e3 && e3.message ? e3.message : ultimoError;
+      }
+    }
+
+    if (ok) {
+      camTorchActive = nuevoEstado;
       const btnTorch = document.getElementById('btnCamTorch');
       if (btnTorch) {
         btnTorch.style.background = camTorchActive ? '#eab308' : '#334155';
       }
-    } catch (e) {
-      showToast('No se pudo activar la linterna', 'warn');
+    } else {
+      const caps = typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
+      if (!caps.torch) {
+        showToast('Este dispositivo/navegador bloquea el flash web (usa la linterna del panel rápido de Android)', 'warn', 4200);
+      } else {
+        showToast('No se pudo activar la linterna: ' + ultimoError, 'warn', 4200);
+      }
     }
   }
 
