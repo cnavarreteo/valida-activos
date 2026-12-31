@@ -492,6 +492,22 @@
       font-weight: 700;
       cursor: pointer;
     }
+    .rec-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .rec-edit {
+      background: #dbeafe;
+      color: #1e40af;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
 
     /* Bottom Nav */
     nav.bottom-nav {
@@ -867,6 +883,78 @@
     <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
       <button type="button" class="btn btn-secondary" onclick="cerrarModalVaciar()">Cancelar</button>
       <button type="button" class="btn btn-danger-solid" onclick="ejecutarVaciarTodo()">Sí, Vaciar Todo</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EDITAR REGISTRO -->
+<div class="modal-backdrop" id="modalEditarRegistro">
+  <div class="modal" style="max-height:88vh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+      <h3 style="margin:0;">✏️ Editar Registro</h3>
+      <button type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.78rem;" onclick="cerrarModalEditar()">✕</button>
+    </div>
+    <p id="editHeaderInfo" style="margin:0 0 10px; font-size:0.8rem; color:#334155; font-weight:700;"></p>
+    <input type="hidden" id="editUid" />
+
+    <div class="field">
+      <label for="editUbicacion">Ubicación Física Real</label>
+      <input type="text" id="editUbicacion" list="dlEditUbicaciones" placeholder="Ubicación física..." />
+      <datalist id="dlEditUbicaciones"></datalist>
+    </div>
+
+    <div class="field">
+      <label for="editCentroCosto">Centro de Costos Real</label>
+      <input type="text" id="editCentroCosto" list="dlCentros" placeholder="Centro de costos..." />
+    </div>
+
+    <div class="field">
+      <label>Custodio Responsable (Buscar o editar ID / Nombre)</label>
+      <div class="search-wrapper" style="margin-bottom:6px;">
+        <input type="text" id="editBuscarCustodio" placeholder="Buscar por apellido o cédula..." autocomplete="off" />
+        <div class="autocomplete-list" id="acEditCustodios"></div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label style="font-size:0.68rem; margin-bottom:2px;">ID / Cédula</label>
+          <input type="text" id="editIdCustodio" placeholder="Cédula / ID" />
+        </div>
+        <div>
+          <label style="font-size:0.68rem; margin-bottom:2px;">Apellidos y Nombres</label>
+          <input type="text" id="editNombreCustodio" placeholder="APELLIDOS NOMBRES" style="text-transform:uppercase;" />
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="editEstado">Estado Físico Real</label>
+        <select id="editEstado"></select>
+      </div>
+      <div class="field">
+        <label for="editEtiquetado">Etiquetado Físico</label>
+        <select id="editEtiquetado">
+          <option value="SI">SI (Tiene etiqueta)</option>
+          <option value="NO">NO (Sin etiqueta)</option>
+          <option value="REETIQUETAR">REETIQUETAR (Dañada)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="editActa">N° Trámite / Acta</label>
+        <input type="text" id="editActa" placeholder="Ej: ACTA-015" />
+      </div>
+      <div class="field">
+        <label for="editObs">Observación</label>
+        <input type="text" id="editObs" placeholder="Ej: Sin cable poder" />
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+      <button type="button" class="btn btn-secondary" onclick="cerrarModalEditar()">Cancelar</button>
+      <button type="button" class="btn btn-save" style="width:auto; padding:10px 16px;" onclick="guardarEdicionRegistro()">Guardar Cambios</button>
     </div>
   </div>
 </div>
@@ -2123,10 +2211,114 @@
               ${r.obs ? `<br/><b>Obs:</b> ${r.obs}` : ''}
             </div>
           </div>
-          <button type="button" class="rec-del" onclick="eliminarRegistro(${r.uid})">Borrar</button>
+          <div class="rec-actions">
+            <button type="button" class="rec-edit" onclick="abrirModalEditar(${r.uid})">Editar</button>
+            <button type="button" class="rec-del" onclick="eliminarRegistro(${r.uid})">Borrar</button>
+          </div>
         </div>
       `;
     }).join('');
+  }
+
+  function abrirModalEditar(uid) {
+    const r = registros.find(x => x.uid === uid);
+    if (!r) return;
+
+    document.getElementById('editUid').value = String(r.uid);
+    document.getElementById('editHeaderInfo').textContent = `${r.codigo} · ${r.descripcionMaestra || ''}`;
+    document.getElementById('editUbicacion').value = r.ubicacion || '';
+    document.getElementById('editCentroCosto').value = r.centroCosto || '';
+    document.getElementById('editBuscarCustodio').value = '';
+    document.getElementById('acEditCustodios').style.display = 'none';
+    document.getElementById('editIdCustodio').value = r.idCustodio || '';
+    document.getElementById('editNombreCustodio').value = r.nombreCustodio || '';
+
+    const selEst = document.getElementById('editEstado');
+    selEst.innerHTML = ESTADOS_ACTUALES.map(e => `<option value="${e}">${e}</option>`).join('');
+    selEst.value = r.estadoFisico && ESTADOS_ACTUALES.includes(r.estadoFisico) ? r.estadoFisico : (ESTADOS_ACTUALES[0] || 'BUENO');
+
+    document.getElementById('editEtiquetado').value = r.etiquetado || 'SI';
+    document.getElementById('editActa').value = r.acta || '';
+    document.getElementById('editObs').value = r.obs || '';
+
+    const dlUbi = document.getElementById('dlEditUbicaciones');
+    if (dlUbi && dlUbi.children.length === 0 && UBICACIONES_ACTUALES.length > 0) {
+      dlUbi.innerHTML = UBICACIONES_ACTUALES.map(u => `<option value="${u.replace(/"/g, '&quot;')}">`).join('');
+    }
+
+    document.getElementById('modalEditarRegistro').classList.add('open');
+  }
+
+  function cerrarModalEditar() {
+    document.getElementById('modalEditarRegistro').classList.remove('open');
+    document.getElementById('acEditCustodios').style.display = 'none';
+  }
+
+  const editBuscarCustEl = document.getElementById('editBuscarCustodio');
+  const acEditCustList = document.getElementById('acEditCustodios');
+  if (editBuscarCustEl) {
+    editBuscarCustEl.addEventListener('input', () => {
+      const q = normalizarTexto(editBuscarCustEl.value);
+      if (q.length < 2) {
+        acEditCustList.style.display = 'none';
+        return;
+      }
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const todos = getTodosCustodios();
+      const matches = [];
+      for (let i = 0; i < todos.length; i++) {
+        const item = todos[i];
+        const hay = normalizarTexto(item.n + ' ' + item.id);
+        let ok = true;
+        for (let t = 0; t < tokens.length; t++) {
+          if (!hay.includes(tokens[t])) { ok = false; break; }
+        }
+        if (ok) {
+          matches.push(item);
+          if (matches.length >= 20) break;
+        }
+      }
+      acEditCustList.innerHTML = matches.map(m => `
+        <div class="ac-item" onclick="seleccionarCustodioEdicion('${m.id.replace(/'/g, "\\'")}', '${m.n.replace(/'/g, "\\'")}')">
+          <span class="ac-name">${m.n} ${m.nuevo ? '<small style="color:#059669;">(Nuevo)</small>' : ''}</span>
+          <span class="ac-id">Cédula / ID: ${m.id}</span>
+        </div>
+      `).join('');
+      acEditCustList.style.display = matches.length > 0 ? 'block' : 'none';
+    });
+  }
+
+  function seleccionarCustodioEdicion(id, nombre) {
+    document.getElementById('editIdCustodio').value = id;
+    document.getElementById('editNombreCustodio').value = nombre.toUpperCase();
+    document.getElementById('editBuscarCustodio').value = `${id} - ${nombre.toUpperCase()}`;
+    document.getElementById('acEditCustodios').style.display = 'none';
+  }
+
+  async function guardarEdicionRegistro() {
+    const uid = parseInt(document.getElementById('editUid').value, 10);
+    const idx = registros.findIndex(x => x.uid === uid);
+    if (idx === -1) return;
+
+    const r = { ...registros[idx] };
+    r.ubicacion = document.getElementById('editUbicacion').value.trim();
+    r.centroCosto = document.getElementById('editCentroCosto').value.trim();
+    r.idCustodio = document.getElementById('editIdCustodio').value.trim();
+    r.nombreCustodio = document.getElementById('editNombreCustodio').value.trim().toUpperCase();
+    r.custodioSeleccion = (r.idCustodio && r.nombreCustodio)
+      ? `${r.idCustodio} - ${r.nombreCustodio}`
+      : (r.nombreCustodio || r.idCustodio);
+    r.estadoFisico = document.getElementById('editEstado').value;
+    r.etiquetado = document.getElementById('editEtiquetado').value;
+    r.acta = document.getElementById('editActa').value.trim();
+    r.obs = document.getElementById('editObs').value.trim();
+
+    await dbPut('registros', r);
+    registros = await dbGetAll('registros');
+    cerrarModalEditar();
+    actualizarContadores(false);
+    renderHistorial();
+    showToast(`✅ Registro ${r.codigo} actualizado`, 'ok');
   }
 
   async function eliminarRegistro(uid) {
